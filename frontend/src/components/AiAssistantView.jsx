@@ -30,6 +30,7 @@ export default function AiAssistantView({
   const [queryMode, setQueryMode] = useState('QUESTION'); // 'QUESTION', 'EXPLAIN', 'SUMMARIZE', 'LIMITATIONS', 'COMPARE', 'QUESTIONS_GEN'
   const [scope, setScope] = useState(initialPaper ? 'PAPER' : 'TOPIC'); // 'TOPIC', 'PAPER', 'PAPERS_SET', 'PROJECT'
   const [selectedPaperId, setSelectedPaperId] = useState(initialPaper?.id || '');
+  const [selectedPaperIds, setSelectedPaperIds] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [summaryType, setSummaryType] = useState('DETAILED');
 
@@ -103,6 +104,7 @@ export default function AiAssistantView({
         queryMode: mode,
         scope,
         paperId: scope === 'PAPER' ? selectedPaperId : undefined,
+        paperIds: scope === 'PAPERS_SET' ? selectedPaperIds : undefined,
         projectId: scope === 'PROJECT' ? selectedProjectId : undefined,
         summaryType: mode === 'SUMMARIZE' ? summaryType : undefined,
         maxSources: 6
@@ -222,9 +224,75 @@ export default function AiAssistantView({
             >
               <option value="TOPIC">Global Scholarly Corpus (by Topic / Query)</option>
               <option value="PAPER">Specific Academic Paper</option>
+              <option value="PAPERS_SET">Comparative Multi-Paper Synthesis (2-4 Papers)</option>
               <option value="PROJECT">Workspace Literature Review Project</option>
             </select>
           </div>
+
+          {scope === 'PAPERS_SET' && (
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
+                Select 2 to 4 Papers to Synthesize & Compare ({selectedPaperIds.length} selected)
+              </label>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                gap: '8px',
+                maxHeight: '160px',
+                overflowY: 'auto',
+                padding: '8px',
+                backgroundColor: 'var(--bg-surface)',
+                borderRadius: 'var(--radius-xs)',
+                border: '1px solid var(--border-color)'
+              }}>
+                {workspacePapersList.map(wp => {
+                  const pid = String(wp.paperId);
+                  const isChecked = selectedPaperIds.includes(pid);
+                  return (
+                    <label
+                      key={pid}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '8px',
+                        padding: '6px 8px',
+                        borderRadius: '4px',
+                        backgroundColor: isChecked ? 'rgba(59, 130, 246, 0.08)' : 'var(--bg-alt)',
+                        border: isChecked ? '1px solid var(--accent)' : '1px solid var(--border-color)',
+                        cursor: 'pointer',
+                        fontSize: '12px'
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            if (selectedPaperIds.length >= 4) {
+                              toast.info('Maximum 4 papers can be synthesized at once.');
+                              return;
+                            }
+                            setSelectedPaperIds(prev => [...prev, pid]);
+                          } else {
+                            setSelectedPaperIds(prev => prev.filter(id => id !== pid));
+                          }
+                        }}
+                        style={{ marginTop: '2px', accentColor: 'var(--accent)' }}
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {wp.paper?.title || `Paper #${pid}`}
+                        </div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                          {wp.paper?.venue || 'Scholarly Repository'} {wp.paper?.publicationYear ? `(${wp.paper.publicationYear})` : ''}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {scope === 'PAPER' && (
             <div>
@@ -344,19 +412,24 @@ export default function AiAssistantView({
         </form>
 
         {/* Suggested Prompt Chips */}
-        {suggestedPrompts.length > 0 && messages.length === 0 && (
+        {messages.length === 0 && (
           <div style={{ marginTop: '16px' }}>
             <div style={{ fontSize: '11px', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600, marginBottom: '8px' }}>
-              Suggested Research Questions:
+              {scope === 'PAPERS_SET' ? 'Multi-Paper Comparative Synthesis Prompts:' : 'Suggested Research Questions:'}
             </div>
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              {suggestedPrompts.slice(0, 4).map((p, i) => (
+              {(scope === 'PAPERS_SET' ? [
+                'Compare neural architectures, methodology, and performance trade-offs.',
+                'Identify contradictory, conflicting, or divergent findings between these authors.',
+                'Synthesize common research limitations and open questions.',
+                'Compare benchmark datasets, sample sizes, and evaluation metrics.'
+              ] : suggestedPrompts.slice(0, 4)).map((p, i) => (
                 <button
                   key={i}
                   type="button"
                   className="header-topic-chip"
                   style={{ fontSize: '11.5px', padding: '4px 10px' }}
-                  onClick={() => handleSubmit(p, 'QUESTION')}
+                  onClick={() => handleSubmit(p, scope === 'PAPERS_SET' ? 'COMPARE' : 'QUESTION')}
                 >
                   {p}
                 </button>

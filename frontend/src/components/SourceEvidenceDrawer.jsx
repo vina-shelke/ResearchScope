@@ -44,7 +44,7 @@ export default function SourceEvidenceDrawer({
           height: '100%',
           backgroundColor: 'var(--bg-surface)',
           borderLeft: '1px solid var(--border-color)',
-          boxShadow: 'var(--shadow-skeuo-modal)',
+          boxShadow: 'var(--shadow-modal)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',

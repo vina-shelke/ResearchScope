@@ -9,9 +9,15 @@ import {
   getPapersBibTeXExportUrl,
   getPapersRisExportUrl 
 } from '../api/client';
-import { IconBookmark, IconSparkles, IconDownload } from './Icons';
+import { IconBookmark, IconSparkles, IconDownload, IconFileText, IconCheck, IconClose } from './Icons';
 import { SkeletonTableRow } from './SkeletonLoader';
 import { generateCOinS } from './CitationModal';
+import PdfReaderModal from './PdfReaderModal';
+
+const decodeHtml = (str) => {
+  if (!str) return '';
+  return str.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+};
 
 export default function PapersView({ onSelectPaper, onAddToCompare, comparisonIds = [], onOpenCite }) {
   const [searchMode, setSearchMode] = useState('standard'); // 'standard' or 'semantic'
@@ -36,6 +42,7 @@ export default function PapersView({ onSelectPaper, onAddToCompare, comparisonId
   // Semantic query
   const [semanticQuery, setSemanticQuery] = useState('');
   const [saveSearchStatus, setSaveSearchStatus] = useState('');
+  const [activePdfPaper, setActivePdfPaper] = useState(null);
 
   const filterParams = {
     q: query,
@@ -180,7 +187,7 @@ export default function PapersView({ onSelectPaper, onAddToCompare, comparisonId
       </div>
 
       {/* Search Mode Toggle Tabs */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
         <button
           className={`btn btn-sm ${searchMode === 'standard' ? 'btn-primary' : 'btn-secondary'}`}
           onClick={() => { setSearchMode('standard'); setPage(0); }}
@@ -194,6 +201,95 @@ export default function PapersView({ onSelectPaper, onAddToCompare, comparisonId
           <IconSparkles size={13} /> Semantic & Natural Language Search
         </button>
       </div>
+
+      {/* Advanced Quick Filter Chips Bar */}
+      {searchMode === 'standard' && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          flexWrap: 'wrap',
+          marginBottom: '14px',
+          padding: '10px 14px',
+          backgroundColor: 'var(--bg-surface)',
+          borderRadius: 'var(--radius-sm)',
+          border: '1px solid var(--border-color)',
+          fontSize: '12px'
+        }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Quick Filters:
+          </span>
+
+          {/* Year Range Quick Pills */}
+          {[
+            { label: 'All Years', val: '' },
+            { label: '2024+ (Recent)', val: '2024' },
+            { label: 'Last 3 Yrs (2023+)', val: '2023' },
+            { label: 'Last 5 Yrs (2021+)', val: '2021' }
+          ].map(p => (
+            <button
+              key={p.label}
+              type="button"
+              className={`btn btn-sm ${year === p.val ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ fontSize: '11px', padding: '3px 8px' }}
+              onClick={() => { setYear(p.val); setPage(0); }}
+            >
+              {p.label}
+            </button>
+          ))}
+
+          <div style={{ width: '1px', height: '16px', backgroundColor: 'var(--border-color)', margin: '0 4px' }} />
+
+          {/* Open Access Toggle */}
+          <button
+            type="button"
+            className={`btn btn-sm ${isOpenAccess === 'true' ? 'btn-primary' : 'btn-secondary'}`}
+            style={{ fontSize: '11px', padding: '3px 8px' }}
+            onClick={() => { setIsOpenAccess(prev => prev === 'true' ? '' : 'true'); setPage(0); }}
+          >
+            {isOpenAccess === 'true' ? '✓ Open Access Only' : 'Open Access Only'}
+          </button>
+
+          <div style={{ width: '1px', height: '16px', backgroundColor: 'var(--border-color)', margin: '0 4px' }} />
+
+          {/* Field of Study Quick Chips */}
+          {['Generative AI', 'Computer Vision', 'LLMs', 'Quantum', 'Healthcare AI'].map(field => (
+            <button
+              key={field}
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{
+                fontSize: '11px',
+                padding: '3px 8px',
+                borderColor: query === field ? 'var(--accent)' : 'var(--border-color)',
+                color: query === field ? 'var(--accent)' : 'var(--text-muted)'
+              }}
+              onClick={() => { setQuery(field); setPage(0); }}
+            >
+              {field}
+            </button>
+          ))}
+
+          {(year || isOpenAccess || query || author || institution) && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ fontSize: '11px', padding: '3px 8px', color: 'var(--danger)', marginLeft: 'auto' }}
+              onClick={() => {
+                setQuery('');
+                setAuthor('');
+                setInstitution('');
+                setYear('');
+                setIsOpenAccess('');
+                setMinCitations('');
+                setPage(0);
+              }}
+            >
+              Reset Filters
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Filter / Search Panel */}
       <div className="panel" style={{ marginBottom: '20px', padding: '20px 24px' }}>
@@ -411,7 +507,7 @@ export default function PapersView({ onSelectPaper, onAddToCompare, comparisonId
                               justifyContent: 'center'
                             }}
                           >
-                            <IconBookmark size={16} filled={saved} color={saved ? 'var(--warning)' : 'var(--text-subtle)'} />
+                            <IconBookmark size={16} filled={saved} color={saved ? 'var(--accent)' : 'var(--text-subtle)'} />
                           </button>
                         </td>
                         <td>
@@ -419,17 +515,17 @@ export default function PapersView({ onSelectPaper, onAddToCompare, comparisonId
                             {p.score ? `${Math.round(p.score * 100)}% match` : 'Matched'}
                           </span>
                         </td>
-                        <td style={{ maxWidth: '360px' }}>
+                        <td style={{ minWidth: '240px', maxWidth: '420px', wordBreak: 'break-word' }}>
                           <span className="Z3988" title={generateCOinS(p)} style={{ display: 'none' }} />
-                          <div className="table-link" onClick={() => onSelectPaper(p.id)} style={{ fontSize: '14px', marginBottom: '4px' }}>
+                          <div className="table-link" onClick={() => onSelectPaper(p.id)} style={{ fontSize: '14px', marginBottom: '4px', lineHeight: '1.35', wordBreak: 'break-word', overflowWrap: 'break-word' }}>
                             {p.title}
                           </div>
-                          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', wordBreak: 'break-word' }}>
                             {p.authors && p.authors.length > 0 ? p.authors.map(a => a.name).join(', ') : 'Authors n/a'}
                           </div>
                         </td>
-                        <td>{p.publicationYear || 'N/A'}</td>
-                        <td style={{ fontSize: '12px' }}>{p.venue || 'N/A'}</td>
+                        <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{p.publicationYear || 'N/A'}</td>
+                        <td style={{ fontSize: '12px' }}>{decodeHtml(p.venue) || 'N/A'}</td>
                         <td style={{ minWidth: '90px' }}>
                           <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{p.citationCount || 0}</div>
                           {p.citationCount > 0 && (
@@ -448,26 +544,39 @@ export default function PapersView({ onSelectPaper, onAddToCompare, comparisonId
                             <span className="tag" style={{ opacity: 0.6 }}>Sub</span>
                           )}
                         </td>
-                        <td>
-                          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                            <button className="btn btn-secondary btn-sm" onClick={() => onSelectPaper(p.id)}>
+                        <td style={{ minWidth: '125px', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+                            <button className="btn btn-secondary btn-sm" style={{ padding: '3px 6px', fontSize: '11px', textAlign: 'center' }} onClick={() => onSelectPaper(p.id)}>
                               Inspect
                             </button>
                             {onOpenCite && (
                               <button 
                                 className="btn btn-secondary btn-sm" 
+                                style={{ padding: '3px 6px', fontSize: '11px', textAlign: 'center' }}
                                 onClick={() => onOpenCite(p)}
                                 title="Format citation (APA, MLA, Chicago, IEEE, Harvard, BibTeX)"
                               >
                                 Cite
                               </button>
                             )}
+                            {(p.isOpenAccess || p.pdfUrl) && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => setActivePdfPaper(p)}
+                                title="Open in Open-Access PDF Reader & Annotation Drawer"
+                                style={{ padding: '3px 6px', fontSize: '11px', textAlign: 'center', color: '#10b981' }}
+                              >
+                                PDF
+                              </button>
+                            )}
                             {onAddToCompare && (
                               <button
                                 className={`btn btn-sm ${inCompare ? 'btn-primary' : 'btn-secondary'}`}
+                                style={{ padding: '3px 6px', fontSize: '11px', textAlign: 'center', gridColumn: (p.isOpenAccess || p.pdfUrl) ? 'auto' : 'span 2' }}
                                 onClick={() => onAddToCompare(p.id)}
                               >
-                                {inCompare ? 'In Compare' : '+ Compare'}
+                                {inCompare ? 'Added' : '+ Compare'}
                               </button>
                             )}
                           </div>
@@ -493,14 +602,14 @@ export default function PapersView({ onSelectPaper, onAddToCompare, comparisonId
             <thead>
               <tr>
                 <th style={{ width: '36px' }}>Save</th>
-                <th>Paper Title & Authors</th>
-                <th>Year</th>
-                <th>Venue / Journal</th>
-                <th>Citations</th>
-                <th>Access</th>
-                <th>Topics</th>
-                <th>Source</th>
-                <th>Actions</th>
+                <th style={{ minWidth: '150px' }}>Paper Title & Authors</th>
+                <th style={{ width: '50px' }}>Year</th>
+                <th style={{ width: '95px' }}>Venue / Journal</th>
+                <th style={{ width: '60px' }}>Citations</th>
+                <th style={{ width: '45px' }}>Access</th>
+                <th style={{ width: '85px' }}>Topics</th>
+                <th style={{ width: '75px' }}>Source</th>
+                <th style={{ width: '125px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -526,66 +635,85 @@ export default function PapersView({ onSelectPaper, onAddToCompare, comparisonId
                             transition: 'color 0.15s ease'
                           }}
                         >
-                          <IconBookmark size={16} filled={saved} color={saved ? 'var(--warning)' : 'var(--text-subtle)'} />
+                          <IconBookmark size={16} filled={saved} color={saved ? 'var(--accent)' : 'var(--text-subtle)'} />
                         </button>
                       </td>
-                      <td style={{ maxWidth: '360px' }}>
+                      <td style={{ minWidth: '150px', maxWidth: '240px', wordBreak: 'break-word' }}>
                         <span className="Z3988" title={generateCOinS(p)} style={{ display: 'none' }} />
-                        <div className="table-link" onClick={() => onSelectPaper(p.id)} style={{ fontSize: '14px', marginBottom: '4px' }}>
-                          {p.title}
+                        <div className="table-link" onClick={() => onSelectPaper(p.id)} style={{ fontSize: '13.5px', marginBottom: '3px', lineHeight: '1.35', wordBreak: 'break-word', overflowWrap: 'break-word' }}>
+                          {decodeHtml(p.title)}
                         </div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', wordBreak: 'break-word' }}>
                           {p.authors && p.authors.length > 0 ? p.authors.map(a => a.name).join(', ') : 'Authors n/a'}
                         </div>
                       </td>
-                      <td>{p.publicationYear || 'N/A'}</td>
-                      <td style={{ fontSize: '12px' }}>{p.venue || 'N/A'}</td>
-                      <td style={{ minWidth: '90px' }}>
+                      <td style={{ whiteSpace: 'nowrap', fontWeight: 600, width: '50px' }}>{p.publicationYear || 'N/A'}</td>
+                      <td style={{ fontSize: '12px', maxWidth: '95px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={p.venue}>{decodeHtml(p.venue) || 'N/A'}</td>
+                      <td style={{ width: '60px', whiteSpace: 'nowrap' }}>
                         <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{p.citationCount || 0}</div>
                         {p.citationCount > 0 && (
                           <div 
-                            style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}
+                            style={{ fontSize: '10px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums', marginTop: '1px' }}
                             title="Citation velocity: Average citations per year"
                           >
                             {Math.round((p.citationCount || 0) / Math.max(1, new Date().getFullYear() - (p.publicationYear || new Date().getFullYear())))}/yr
                           </div>
                         )}
                       </td>
-                      <td>
+                      <td style={{ width: '45px', whiteSpace: 'nowrap' }}>
                         {p.isOpenAccess ? (
-                          <span className="tag tag-success">
+                          <span className="tag tag-success" style={{ fontSize: '10px', padding: '1px 4px' }}>
                             OA
                           </span>
                         ) : (
-                          <span className="tag" style={{ opacity: 0.6 }}>Sub</span>
+                          <span className="tag" style={{ opacity: 0.6, fontSize: '10px', padding: '1px 4px' }}>Sub</span>
                         )}
                       </td>
-                      <td>
-                        {p.topics && p.topics.slice(0, 2).map((t, idx) => (
-                          <span key={idx} className="tag">{t.name}</span>
-                        ))}
+                      <td style={{ maxWidth: '85px' }}>
+                        {p.topics && p.topics[0] && (
+                          <span className="tag" style={{ display: 'inline-block', maxWidth: '75px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '10px', padding: '1px 4px', verticalAlign: 'middle' }} title={p.topics.map(t => t.name).join(', ')}>
+                            {p.topics[0].name}
+                          </span>
+                        )}
                       </td>
-                      <td><span className="tag tag-accent">{p.source}</span></td>
-                      <td>
-                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                          <button className="btn btn-secondary btn-sm" onClick={() => onSelectPaper(p.id)}>
+                      <td style={{ maxWidth: '75px' }}>
+                        <span className="tag tag-accent" style={{ display: 'inline-block', maxWidth: '65px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '10px', padding: '1px 4px', verticalAlign: 'middle' }} title={p.source}>
+                          {p.source ? (p.source.length > 9 ? p.source.split(',')[0] + '+' : p.source) : 'Scholar'}
+                        </span>
+                      </td>
+                      <td style={{ width: '125px', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px' }}>
+                          <button className="btn btn-secondary btn-sm" style={{ padding: '2px 4px', fontSize: '10.5px', textAlign: 'center' }} onClick={() => onSelectPaper(p.id)}>
                             Inspect
                           </button>
                           {onOpenCite && (
                             <button 
                               className="btn btn-secondary btn-sm" 
+                              style={{ padding: '2px 4px', fontSize: '10.5px', textAlign: 'center' }}
                               onClick={() => onOpenCite(p)}
                               title="Format citation (APA, MLA, Chicago, IEEE, Harvard, BibTeX)"
                             >
                               Cite
                             </button>
                           )}
+                          {(p.isOpenAccess || p.pdfUrl) && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => setActivePdfPaper(p)}
+                              title="Open in Open-Access PDF Reader & Annotation Drawer"
+                              style={{ padding: '2px 4px', fontSize: '10.5px', textAlign: 'center', color: '#10b981' }}
+                            >
+                              PDF
+                            </button>
+                          )}
                           {onAddToCompare && (
                             <button 
                               className={`btn btn-sm ${inCompare ? 'btn-primary' : 'btn-secondary'}`}
+                              style={{ padding: '2px 4px', fontSize: '10.5px', textAlign: 'center', gridColumn: (p.isOpenAccess || p.pdfUrl) ? 'auto' : 'span 2' }}
                               onClick={() => onAddToCompare(p.id)}
                             >
-                              {inCompare ? 'In Compare' : '+ Compare'}
+                              {inCompare ? 'Added' : '+ Compare'}
                             </button>
                           )}
                         </div>
@@ -625,6 +753,15 @@ export default function PapersView({ onSelectPaper, onAddToCompare, comparisonId
             </div>
           )}
         </div>
+      )}
+
+      {/* Embedded Open-Access PDF Reader & Annotation Drawer Modal */}
+      {activePdfPaper && (
+        <PdfReaderModal
+          paper={activePdfPaper}
+          onClose={() => setActivePdfPaper(null)}
+          onOpenCite={onOpenCite}
+        />
       )}
     </div>
   );

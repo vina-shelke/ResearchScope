@@ -182,7 +182,7 @@ export default function MethodologyAnalyzerView({
           alignItems: 'center',
           gap: '4px',
           padding: '2px 7px',
-          borderRadius: '10px',
+          borderRadius: 'var(--radius-xs)',
           fontSize: '10.5px',
           fontWeight: 700,
           backgroundColor: bg,
@@ -413,8 +413,8 @@ export default function MethodologyAnalyzerView({
                   type="button"
                   onClick={() => setFilterType(t)}
                   style={{
-                    padding: '3px 10px',
-                    borderRadius: '12px',
+                    padding: '4px 9px',
+                    borderRadius: 'var(--radius-xs)',
                     fontSize: '11px',
                     fontWeight: filterType === t ? 700 : 500,
                     border: '1px solid var(--border-color)',
@@ -711,7 +711,7 @@ export default function MethodologyAnalyzerView({
               width: '100%', 
               maxWidth: '540px', 
               backgroundColor: 'var(--bg-surface)', 
-              boxShadow: 'var(--shadow-skeuo-modal)',
+              boxShadow: 'var(--shadow-modal)',
               padding: '24px'
             }}
             onClick={(e) => e.stopPropagation()}

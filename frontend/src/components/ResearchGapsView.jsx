@@ -61,7 +61,7 @@ export default function ResearchGapsView({ onSelectPaper, initialQuery = '' }) {
     if (confidence === 'HIGH') {
       return <span className="tag tag-success">High Confidence</span>;
     } else if (confidence === 'MEDIUM') {
-      return <span className="tag tag-warning">Moderate Confidence</span>;
+      return <span className="tag tag-accent">Moderate Confidence</span>;
     }
     return <span className="tag">Preliminary Signal</span>;
   };

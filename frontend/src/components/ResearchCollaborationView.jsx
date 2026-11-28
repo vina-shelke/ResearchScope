@@ -334,7 +334,7 @@ export default function ResearchCollaborationView({
         alignItems: 'center',
         gap: '4px',
         padding: '2px 8px',
-        borderRadius: '10px',
+        borderRadius: 'var(--radius-xs)',
         fontSize: '11px',
         fontWeight: 700,
         backgroundColor: bg,
@@ -592,8 +592,8 @@ export default function ResearchCollaborationView({
                   type="button"
                   onClick={() => setStatusFilter(st)}
                   style={{
-                    padding: '3px 10px',
-                    borderRadius: '12px',
+                    padding: '4px 9px',
+                    borderRadius: 'var(--radius-xs)',
                     fontSize: '11px',
                     fontWeight: statusFilter === st ? 700 : 500,
                     border: '1px solid var(--border-color)',

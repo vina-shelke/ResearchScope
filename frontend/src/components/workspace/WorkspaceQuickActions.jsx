@@ -4,59 +4,73 @@ import {
   IconSearch, 
   IconBookOpen, 
   IconGaps,
-  IconSparkles 
+  IconSparkles,
+  IconWorkspace
 } from '../Icons';
 
 export default function WorkspaceQuickActions({
+  activeWorkspaceTab,
   onNewProject,
   onFindPapers,
   onStartLiteratureReview,
   onAnalyzeGap,
-  onOpenAiAssistant
+  onOpenAiAssistant,
+  onOpenTeams
 }) {
   const actions = [
     {
       id: 'new-project',
       label: 'New Project',
-      description: 'Create a dedicated literature review project',
+      description: 'Create a structured project folder',
       icon: IconPlus,
       onClick: onNewProject,
-      primary: true
+      isActive: activeWorkspaceTab === 'projects'
     },
     {
       id: 'find-papers',
       label: 'Find Papers',
-      description: 'Discover relevant research across domains',
+      description: 'Search & bookmark papers to workspace',
       icon: IconSearch,
-      onClick: onFindPapers
+      onClick: onFindPapers,
+      highlight: true
     },
     {
       id: 'ai-assistant',
       label: 'AI Assistant',
-      description: 'Ask questions & verify evidence',
+      description: 'Paper Q&A, limitations & synthesis',
       icon: IconSparkles,
       onClick: onOpenAiAssistant
     },
     {
       id: 'literature-review',
-      label: 'Start Literature Review',
-      description: 'Organize and synthesize saved papers',
+      label: 'Literature Review',
+      description: 'Synthesize bibliography & review notes',
       icon: IconBookOpen,
-      onClick: onStartLiteratureReview
+      onClick: onStartLiteratureReview,
+      isActive: activeWorkspaceTab === 'reviews'
     },
     {
       id: 'analyze-gap',
-      label: 'Analyze Research Gap',
-      description: 'Spot unexplored research opportunities',
+      label: 'Analyze Gap',
+      description: 'Discover candidate research voids',
       icon: IconGaps,
-      onClick: onAnalyzeGap
+      onClick: onAnalyzeGap,
+      isActive: activeWorkspaceTab === 'gaps'
+    },
+    {
+      id: 'research-teams',
+      label: 'Research Teams',
+      description: 'Collaborative matrix & review consensus',
+      icon: IconWorkspace,
+      onClick: onOpenTeams,
+      isActive: activeWorkspaceTab === 'teams'
     }
   ];
 
   return (
     <div className="workspace-quick-actions panel" style={{
-      padding: '16px 20px',
-      marginBottom: '24px',
+      padding: '14px 18px',
+      marginBottom: '20px',
       backgroundColor: 'var(--bg-surface)',
       borderRadius: 'var(--radius-md)',
       border: '1px solid var(--border-color)',
@@ -66,72 +80,92 @@ export default function WorkspaceQuickActions({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: '12px'
+        flexWrap: 'wrap',
+        gap: '8px',
+        marginBottom: '10px'
       }}>
-        <div style={{
-          fontSize: '12px',
-          fontWeight: 700,
-          textTransform: 'uppercase',
-          letterSpacing: '0.05em',
-          color: 'var(--text-muted)'
-        }}>
-          Quick Actions
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{
+            fontSize: '11px',
+            fontWeight: 800,
+            textTransform: 'uppercase',
+            letterSpacing: '0.06em',
+            color: 'var(--text-main)',
+            backgroundColor: 'var(--bg-alt)',
+            padding: '2px 8px',
+            borderRadius: 'var(--radius-xs)',
+            border: '1px solid var(--border-color)'
+          }}>
+            Quick Actions
+          </span>
+          <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+            One-click shortcuts — accessible anytime without leaving your workspace
+          </span>
         </div>
+
         <div style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>
-          Research Workflow Shortcuts
+          Active View: <strong style={{ color: 'var(--text-main)', textTransform: 'capitalize' }}>{activeWorkspaceTab || 'Reading Tracker'}</strong>
         </div>
       </div>
 
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
-        gap: '12px'
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
+        gap: '10px'
       }}>
         {actions.map(act => {
           const IconComponent = act.icon;
+          const isCurrent = act.isActive;
           return (
             <button
               key={act.id}
               type="button"
               onClick={act.onClick}
-              className={act.primary ? 'btn btn-primary' : 'btn btn-secondary'}
+              className={isCurrent ? 'btn btn-primary' : act.highlight ? 'btn btn-secondary' : 'btn btn-secondary'}
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '10px',
-                padding: '10px 14px',
+                gap: '8px',
+                padding: '9px 12px',
                 textAlign: 'left',
                 justifyContent: 'flex-start',
                 width: '100%',
                 minWidth: 0,
                 borderRadius: 'var(--radius-sm)',
-                cursor: 'pointer'
+                cursor: 'pointer',
+                borderColor: isCurrent ? 'var(--text-main)' : act.highlight ? 'var(--accent-border)' : 'var(--border-color)',
+                boxShadow: isCurrent ? 'var(--shadow-xs)' : 'none',
+                position: 'relative'
               }}
+              title={act.description}
             >
               <span style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                flexShrink: 0
+                flexShrink: 0,
+                color: isCurrent ? 'var(--text-inverse)' : act.highlight ? 'var(--accent)' : 'var(--text-muted)'
               }}>
-                <IconComponent size={15} />
+                <IconComponent size={14} />
               </span>
               <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0, flex: 1 }}>
                 <span style={{
-                  fontSize: '13px',
-                  fontWeight: 600,
+                  fontSize: '12.5px',
+                  fontWeight: isCurrent ? 800 : 600,
                   whiteSpace: 'nowrap',
                   textOverflow: 'ellipsis',
-                  overflow: 'hidden'
+                  overflow: 'hidden',
+                  color: isCurrent ? 'var(--text-inverse)' : 'var(--text-main)'
                 }}>
                   {act.label}
                 </span>
                 <span style={{
-                  fontSize: '10.5px',
-                  opacity: 0.75,
+                  fontSize: '10px',
+                  opacity: isCurrent ? 0.9 : 0.75,
                   whiteSpace: 'nowrap',
                   textOverflow: 'ellipsis',
-                  overflow: 'hidden'
+                  overflow: 'hidden',
+                  color: isCurrent ? 'var(--text-inverse)' : 'var(--text-muted)'
                 }}>
                   {act.description}
                 </span>

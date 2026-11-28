@@ -736,7 +736,7 @@ export default function LiteratureReviewGenerator({ onSelectPaper, setActiveTab 
               border: '1px solid var(--border-color)',
               borderRadius: 'var(--radius-md)',
               padding: '24px',
-              boxShadow: 'var(--shadow-skeuo-modal)'
+              boxShadow: 'var(--shadow-modal)'
             }}
             onClick={(e) => e.stopPropagation()}
           >

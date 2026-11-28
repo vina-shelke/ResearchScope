@@ -197,15 +197,16 @@ export default function SmartRecommendationsView({
               }}
             >
               <div>
-                {/* Reason Banner & Score */}
+                {/* Reason Banner & Score (Clean Rectangular, NO PILL) */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '10px' }}>
                   <div style={{
                     fontSize: '11px',
                     fontWeight: 600,
                     color: 'var(--accent)',
-                    backgroundColor: 'rgba(59, 130, 246, 0.08)',
+                    backgroundColor: 'var(--accent-light)',
+                    border: '1px solid var(--accent-border)',
                     padding: '3px 8px',
-                    borderRadius: '12px',
+                    borderRadius: 'var(--radius-xs)',
                     lineHeight: '1.3',
                     flex: 1,
                     minWidth: 0,
@@ -216,11 +217,12 @@ export default function SmartRecommendationsView({
 
                   <span style={{
                     fontSize: '11px',
-                    fontWeight: 800,
-                    color: '#10b981',
-                    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                    fontWeight: 700,
+                    color: 'var(--success)',
+                    backgroundColor: 'var(--success-light)',
+                    border: '1px solid var(--success-border)',
                     padding: '2px 7px',
-                    borderRadius: '10px',
+                    borderRadius: 'var(--radius-xs)',
                     whiteSpace: 'nowrap',
                     flexShrink: 0
                   }}>

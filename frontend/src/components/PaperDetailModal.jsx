@@ -7,8 +7,9 @@ import {
   getPaperBibTeXUrl,
   getPaperRisUrl 
 } from '../api/client';
-import { IconExternalLink, IconAlert, IconSparkles } from './Icons';
+import { IconExternalLink, IconAlert, IconSparkles, IconFileText } from './Icons';
 import CitationModal, { generateCOinS } from './CitationModal';
+import PdfReaderModal from './PdfReaderModal';
 
 export default function PaperDetailModal({ paper, onClose, onSelectPaper, onAddToCompare, comparisonIds = [], onAskAi }) {
   if (!paper) return null;
@@ -23,6 +24,7 @@ export default function PaperDetailModal({ paper, onClose, onSelectPaper, onAddT
   const [recommendations, setRecommendations] = useState([]);
   const [loadingRecs, setLoadingRecs] = useState(false);
   const [showCiteModal, setShowCiteModal] = useState(false);
+  const [showPdfModal, setShowPdfModal] = useState(false);
 
   useEffect(() => {
     setIsSaved(Boolean(paper.isSaved));
@@ -125,7 +127,7 @@ export default function PaperDetailModal({ paper, onClose, onSelectPaper, onAddT
               )}
 
               {isSaved && (
-                <span className="tag tag-warning">
+                <span className="tag tag-accent">
                   In Library ({collectionName})
                 </span>
               )}
@@ -445,6 +447,19 @@ export default function PaperDetailModal({ paper, onClose, onSelectPaper, onAddT
               </button>
             )}
 
+            {(paper.pdfUrl || paper.isOpenAccess) && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowPdfModal(true)}
+                style={{ color: '#10b981', borderColor: 'var(--border-color)', display: 'flex', alignItems: 'center', gap: '6px' }}
+                title="Open inside the embedded Open-Access PDF Reader & Annotation Drawer"
+              >
+                <IconFileText size={13} />
+                <span>Open in PDF Reader</span>
+              </button>
+            )}
+
             {paper.pdfUrl ? (
               <a 
                 href={paper.pdfUrl} 
@@ -530,6 +545,16 @@ export default function PaperDetailModal({ paper, onClose, onSelectPaper, onAddT
       {/* Formatted Citation Generator Modal */}
       {showCiteModal && (
         <CitationModal paper={paper} onClose={() => setShowCiteModal(false)} />
+      )}
+
+      {/* Embedded Open-Access PDF Reader Modal */}
+      {showPdfModal && (
+        <PdfReaderModal
+          paper={paper}
+          onClose={() => setShowPdfModal(false)}
+          onOpenCite={() => setShowCiteModal(true)}
+          onOpenAiAssistant={onAskAi}
+        />
       )}
     </div>
   );

@@ -26,12 +26,16 @@ export default function Header({
   onOpenCommandPalette,
   currentUser = null,
   onOpenAuthModal,
-  onLogout
+  onLogout,
+  onOpenAlerts,
+  onOpenShortcuts
 }) {
   const [query, setQuery] = useState('');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [alertCount, setAlertCount] = useState(0);
   const userMenuRef = useRef(null);
+  const moreMenuRef = useRef(null);
 
   // Compute initials accurately: e.g. "Vina Shelke" -> "VS"
   const getUserInitials = (user) => {
@@ -55,11 +59,14 @@ export default function Header({
       .catch(() => {});
   }, []);
 
-  // Close user dropdown menu when clicking outside
+  // Close dropdown menus when clicking outside
   useEffect(() => {
     const handleOutsideClick = (e) => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
         setUserMenuOpen(false);
+      }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
+        setMoreMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -103,10 +110,13 @@ export default function Header({
 
   const quickTopics = [
     'Deep Learning',
-    'CRISPR Gene Editing',
+    'CRISPR',
     'Quantum Computing',
-    'Transformer Architectures'
+    'Transformers'
   ];
+
+  const isSecondaryActive = secondaryNavItems.some(item => item.id === activeTab);
+  const activeSecondaryItem = secondaryNavItems.find(item => item.id === activeTab);
 
   return (
     <header className="app-header">
@@ -125,11 +135,11 @@ export default function Header({
         </div>
 
         {/* Global Search Bar (Prominent & Spacious) */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, maxWidth: '580px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: '1 1 240px', minWidth: '180px', maxWidth: '520px' }}>
           <form onSubmit={handleSubmit} className="search-bar-global">
             <div className="search-input-wrapper">
               <span className="search-icon-inside">
-                <IconSearch size={18} />
+                <IconSearch size={16} />
               </span>
               <input
                 type="text"
@@ -138,15 +148,25 @@ export default function Header({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
+              {onOpenCommandPalette && (
+                <button
+                  type="button"
+                  className="search-command-hint"
+                  onClick={onOpenCommandPalette}
+                  title="Open Scholarly Command Palette (⌘K or Ctrl+K)"
+                >
+                  ⌘K
+                </button>
+              )}
             </div>
-            <button type="submit" className="btn btn-primary" style={{ padding: '0 18px', height: '42px' }}>
+            <button type="submit" className="btn btn-primary" style={{ padding: '0 18px', height: '40px', flexShrink: 0 }}>
               Analyze Domain
             </button>
           </form>
 
           {/* Quick Domain Suggestions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflowX: 'auto', paddingBottom: '2px', scrollbarWidth: 'none' }}>
-            <span style={{ fontSize: '11px', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', paddingTop: '2px' }}>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600, flexShrink: 0 }}>
               Trending:
             </span>
             {quickTopics.map((topic) => (
@@ -162,41 +182,29 @@ export default function Header({
           </div>
         </div>
 
-        {/* Header Right Actions: Command Palette, Theme Toggle & Workspace Status */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
-          {/* Global Command Palette Trigger Button */}
-          {onOpenCommandPalette && (
+        {/* Header Right Actions: Shortcuts, Theme Toggle, Alerts & Profile */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          {/* Keyboard Shortcuts Trigger Button */}
+          {onOpenShortcuts && (
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={onOpenCommandPalette}
-              title="Open Scholarly Command Palette (⌘K or Ctrl+K)"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '12px',
-                height: '36px',
-                padding: '0 10px',
-                fontWeight: 600
-              }}
+              className="theme-toggle-btn"
+              onClick={onOpenShortcuts}
+              title="Academic Keyboard Shortcuts (Press ?)"
+              style={{ padding: '0 10px', minWidth: '36px' }}
             >
               <kbd style={{
-                fontSize: '10.5px',
-                fontFamily: 'inherit',
-                padding: '1px 5px',
-                background: 'var(--bg-recessed)',
-                borderRadius: 'var(--radius-xs)',
-                border: '1px solid var(--border-color)',
+                fontSize: '11px',
+                fontWeight: 700,
+                fontFamily: 'var(--font-mono, monospace)',
                 color: 'var(--text-muted)'
               }}>
-                ⌘K
+                ?
               </kbd>
-              <span>Commands</span>
             </button>
           )}
 
-          {/* Dark / Light Mode Switcher (Crisp Rectangular Button) */}
+          {/* Dark / Light Mode Switcher */}
           <button 
             type="button" 
             className="theme-toggle-btn"
@@ -214,8 +222,8 @@ export default function Header({
           <button
             type="button"
             className="theme-toggle-btn"
-            onClick={() => setActiveTab('dashboard')}
-            title={`${alertCount} Active Topic Alert Subscriptions`}
+            onClick={onOpenAlerts ? onOpenAlerts : () => setActiveTab('dashboard')}
+            title={`${alertCount} Active Topic Alert Subscriptions (Click to manage)`}
             style={{ position: 'relative' }}
           >
             <IconAlert size={14} />
@@ -230,7 +238,7 @@ export default function Header({
                 fontSize: '9px',
                 fontWeight: 800,
                 padding: '1px 5px',
-                borderRadius: '10px',
+                borderRadius: '3px',
                 lineHeight: '1.2'
               }}>
                 {alertCount}
@@ -238,7 +246,7 @@ export default function Header({
             )}
           </button>
 
-          {/* User Profile Circular Avatar Section */}
+          {/* User Profile Avatar Section (Standard Rectangular, NO PILL) */}
           {currentUser ? (
             <div ref={userMenuRef} style={{ position: 'relative' }}>
               <button
@@ -247,56 +255,34 @@ export default function Header({
                 onClick={() => setUserMenuOpen(prev => !prev)}
                 title={`${currentUser.username || 'User'} (Click for profile & account)`}
                 aria-label="User Account Menu"
-                style={{
-                  width: '38px',
-                  height: '38px',
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, var(--accent) 0%, #2563eb 100%)',
-                  color: '#ffffff',
-                  fontSize: '13px',
-                  fontWeight: 800,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  border: '2px solid var(--border-highlight, rgba(255,255,255,0.3))',
-                  boxShadow: 'var(--shadow-skeuo-sm), 0 0 0 1px var(--border-color)',
-                  cursor: 'pointer',
-                  padding: 0,
-                  flexShrink: 0,
-                  userSelect: 'none',
-                  position: 'relative',
-                  transition: 'transform 0.15s ease, box-shadow 0.15s ease'
-                }}
               >
                 <span>{getUserInitials(currentUser)}</span>
-                {/* Status pulse dot */}
+                {/* Status indicator dot */}
                 <span style={{
                   position: 'absolute',
                   bottom: '-1px',
                   right: '-1px',
                   width: '9px',
                   height: '9px',
-                  borderRadius: '50%',
-                  backgroundColor: '#10b981',
-                  border: '2px solid var(--header-bg, #141418)',
-                  boxShadow: '0 0 4px rgba(16, 185, 129, 0.7)'
+                  borderRadius: '2px',
+                  backgroundColor: 'var(--success)',
+                  border: '2px solid var(--bg-surface)'
                 }} />
               </button>
 
-              {/* Skeuomorphic User Profile Dropdown Menu */}
+              {/* User Profile Dropdown Menu */}
               {userMenuOpen && (
                 <div 
                   className="fade-in"
                   style={{
                     position: 'absolute',
-                    top: 'calc(100% + 10px)',
+                    top: 'calc(100% + 8px)',
                     right: 0,
                     width: '280px',
                     backgroundColor: 'var(--bg-surface)',
                     border: '1px solid var(--border-color)',
-                    borderTop: '1px solid var(--border-highlight)',
                     borderRadius: 'var(--radius-md)',
-                    boxShadow: 'var(--shadow-skeuo-modal)',
+                    boxShadow: 'var(--shadow-modal)',
                     zIndex: 1000,
                     padding: '14px',
                     display: 'flex',
@@ -315,23 +301,22 @@ export default function Header({
                     gap: '12px'
                   }}>
                     <div style={{
-                      width: '40px',
-                      height: '40px',
-                      borderRadius: '50%',
-                      background: 'linear-gradient(135deg, var(--accent) 0%, #2563eb 100%)',
+                      width: '38px',
+                      height: '38px',
+                      borderRadius: 'var(--radius-sm)',
+                      backgroundColor: 'var(--accent)',
                       color: '#ffffff',
                       fontSize: '14px',
                       fontWeight: 800,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      flexShrink: 0,
-                      boxShadow: 'var(--shadow-skeuo-sm)'
+                      flexShrink: 0
                     }}>
                       {getUserInitials(currentUser)}
                     </div>
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 800, fontSize: '13.5px', color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {currentUser.username || 'Researcher'}
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -477,21 +462,67 @@ export default function Header({
 
           <div className="nav-group">
             <div className="nav-divider" />
-            {secondaryNavItems.map((item) => {
-              const IconComp = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  className={`nav-item ${isActive ? 'active' : ''}`}
-                  onClick={() => setActiveTab(item.id)}
-                  style={{ fontSize: '12.5px' }}
+            <div ref={moreMenuRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className={`nav-item ${isSecondaryActive ? 'active' : ''}`}
+                onClick={() => setMoreMenuOpen(prev => !prev)}
+                title="Taxonomy & Library Explorer (Authors, Institutions, Topics, Citations, Saved)"
+                style={{ fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <span>{isSecondaryActive ? activeSecondaryItem.label : 'More'}</span>
+                <span style={{ fontSize: '10px', transform: moreMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }}>▾</span>
+              </button>
+
+              {moreMenuOpen && (
+                <div
+                  className="fade-in"
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 6px)',
+                    right: 0,
+                    minWidth: '180px',
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 'var(--radius-sm)',
+                    boxShadow: 'var(--shadow-modal)',
+                    zIndex: 1000,
+                    padding: '6px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '2px'
+                  }}
                 >
-                  {IconComp && <IconComp size={14} />}
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+                  {secondaryNavItems.map(item => {
+                    const IconComp = item.icon;
+                    const isItemActive = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`btn btn-ghost btn-sm ${isItemActive ? 'btn-primary' : ''}`}
+                        onClick={() => {
+                          setActiveTab(item.id);
+                          setMoreMenuOpen(false);
+                        }}
+                        style={{
+                          justifyContent: 'flex-start',
+                          textAlign: 'left',
+                          width: '100%',
+                          fontSize: '12.5px',
+                          padding: '6px 12px',
+                          borderRadius: 'var(--radius-xs)',
+                          gap: '8px'
+                        }}
+                      >
+                        {IconComp && <IconComp size={14} />}
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </nav>

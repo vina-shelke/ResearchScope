@@ -58,13 +58,11 @@ export default function TrendChart({ data = [], xKey = 'year', yKey = 'count', h
             backgroundColor: 'var(--search-input-bg)',
             color: 'var(--text-main)',
             border: '1px solid var(--border-color)',
-            borderTop: '1px solid var(--border-shadow)',
             padding: '5px 12px',
             fontSize: '12px',
             fontWeight: '600',
             width: 'auto',
             borderRadius: 'var(--radius-sm)',
-            boxShadow: 'var(--shadow-skeuo-inset)',
             cursor: 'pointer'
           }}
         >

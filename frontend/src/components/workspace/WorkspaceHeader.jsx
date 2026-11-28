@@ -53,7 +53,7 @@ export default function WorkspaceHeader({
       value: gaps.length,
       subtext: 'Candidate opportunities',
       icon: IconGaps,
-      accentColor: '#f59e0b'
+      accentColor: '#6366f1'
     }
   ];
 
@@ -146,7 +146,7 @@ export default function WorkspaceHeader({
           <div style={{
             width: '38px',
             height: '38px',
-            borderRadius: '50%',
+            borderRadius: 'var(--radius-sm)',
             backgroundColor: 'var(--bg-subtle)',
             color: 'var(--text-main)',
             border: '1px solid var(--border-color)',
@@ -212,7 +212,6 @@ export default function WorkspaceHeader({
               }}
               style={{
                 backgroundColor: 'var(--bg-surface)',
-                backgroundImage: 'var(--metric-card-bg-gradient)',
                 border: isSelected ? '1px solid var(--text-main)' : '1px solid var(--border-color)',
                 borderRadius: 'var(--radius-md)',
                 padding: '16px 20px',

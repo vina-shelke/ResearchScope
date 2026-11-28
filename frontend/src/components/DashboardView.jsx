@@ -6,6 +6,11 @@ import { SkeletonMetricCard, SkeletonTableRow } from './SkeletonLoader';
 import { generateCOinS } from './CitationModal';
 import SmartRecommendationsView from './SmartRecommendationsView';
 
+const decodeHtml = (str) => {
+  if (!str) return '';
+  return str.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+};
+
 export default function DashboardView({ summary, loading, onSelectPaper, onSelectTopic, onSearch, onAddToCompare, onOpenCite }) {
   const [topicPapersData, setTopicPapersData] = useState(null);
   const [loadingPapers, setLoadingPapers] = useState(false);
@@ -81,17 +86,16 @@ export default function DashboardView({ summary, loading, onSelectPaper, onSelec
           alignItems: 'center',
           gap: '8px',
           flexWrap: 'wrap',
-          background: 'linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-alt) 100%)',
+          backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-color)',
-          borderTop: '1px solid var(--border-highlight)',
-          boxShadow: 'var(--shadow-skeuo-sm)',
+          boxShadow: 'var(--shadow-xs)',
           padding: '8px 14px',
           borderRadius: 'var(--radius-sm)',
           fontSize: '12px',
           lineHeight: 1.4
         }}>
           <span style={{ color: 'var(--text-muted)' }}>Data Transparency:</span>
-          <strong>{uniqueCount.toLocaleString()} unique papers</strong>
+          <strong style={{ color: 'var(--text-main)' }}>{uniqueCount.toLocaleString()} unique papers</strong>
           <span style={{ color: 'var(--text-muted)' }}>(normalized from {rawCount.toLocaleString()} raw records)</span>
         </div>
       </div>
@@ -220,7 +224,7 @@ export default function DashboardView({ summary, loading, onSelectPaper, onSelec
               <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 Avg Authors per Paper
               </div>
-              <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--warning)', margin: '6px 0 2px 0' }}>
+              <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-main)', margin: '6px 0 2px 0' }}>
                 {collab.averageAuthorsPerPaper ? collab.averageAuthorsPerPaper : '3.4'}
               </div>
               <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Average team scale</div>
@@ -325,38 +329,38 @@ export default function DashboardView({ summary, loading, onSelectPaper, onSelec
 
                   return (
                     <tr key={paper.id}>
-                      <td style={{ maxWidth: '420px' }}>
+                      <td style={{ maxWidth: '380px', minWidth: '220px', wordBreak: 'break-word' }}>
                         <span className="Z3988" title={generateCOinS(paper)} style={{ display: 'none' }} />
                         <div 
                           className="table-link" 
                           onClick={() => onSelectPaper(paper.id)} 
-                          style={{ fontSize: '15px', fontWeight: 700, marginBottom: '4px', lineHeight: '1.3' }}
+                          style={{ fontSize: '14.5px', fontWeight: 700, marginBottom: '4px', lineHeight: '1.3', wordBreak: 'break-word', overflowWrap: 'break-word' }}
                         >
-                          {paper.title}
+                          {decodeHtml(paper.title)}
                         </div>
-                        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '5px', wordBreak: 'break-word' }}>
                           Authors: <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>{authorsList}</span>
                         </div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: '1.4', backgroundColor: 'var(--bg-main)', padding: '6px 10px', borderRadius: 'var(--radius-sm)' }}>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: '1.4', backgroundColor: 'var(--bg-main)', padding: '6px 10px', borderRadius: 'var(--radius-sm)', wordBreak: 'break-word', overflowWrap: 'break-word' }}>
                           {abstractSnippet}
                         </div>
                       </td>
 
-                      <td style={{ fontSize: '13px', minWidth: '150px' }}>
+                      <td style={{ fontSize: '12.5px', minWidth: '100px', whiteSpace: 'nowrap' }}>
                         <div style={{ fontWeight: 700 }}>{paper.publicationYear || 'N/A'}</div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                          {paper.venue || 'Journal / Conference n/a'}
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px', whiteSpace: 'normal', maxWidth: '140px', wordBreak: 'break-word' }}>
+                          {decodeHtml(paper.venue) || 'Journal / Conf n/a'}
                         </div>
                       </td>
 
-                      <td style={{ fontSize: '13px', minWidth: '130px' }}>
+                      <td style={{ fontSize: '12px', maxWidth: '100px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {paper.doi ? (
                           <a 
                             href={paper.doi.startsWith('http') ? paper.doi : `https://doi.org/${paper.doi}`} 
                             target="_blank" 
                             rel="noreferrer" 
                             className="table-link"
-                            style={{ fontSize: '12px', wordBreak: 'break-all' }}
+                            style={{ fontSize: '11.5px', wordBreak: 'break-all' }}
                           >
                             {paper.doi}
                           </a>
@@ -365,13 +369,13 @@ export default function DashboardView({ summary, loading, onSelectPaper, onSelec
                         )}
                       </td>
 
-                      <td style={{ minWidth: '90px' }}>
-                        <div style={{ fontWeight: 700, fontSize: '15px', color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
+                      <td style={{ minWidth: '65px', whiteSpace: 'nowrap' }}>
+                        <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
                           {paper.citationCount ?? 0}
                         </div>
                         {paper.citationCount > 0 && (
                           <div 
-                            style={{ fontSize: '11px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}
+                            style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}
                             title="Citation velocity: Average citations per year"
                           >
                             {Math.round((paper.citationCount || 0) / Math.max(1, new Date().getFullYear() - (paper.publicationYear || new Date().getFullYear())))}/yr
@@ -379,47 +383,47 @@ export default function DashboardView({ summary, loading, onSelectPaper, onSelec
                         )}
                       </td>
 
-                      <td>
+                      <td style={{ minWidth: '65px', whiteSpace: 'nowrap' }}>
                         {paper.isOpenAccess ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                            <span className="tag tag-success">
-                              Open Access
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                            <span className="tag tag-success" style={{ fontSize: '10px', padding: '1px 5px' }}>
+                              OA
                             </span>
                             {paper.pdfUrl && (
                               <a 
                                 href={paper.pdfUrl} 
                                 target="_blank" 
                                 rel="noreferrer" 
-                                style={{ fontSize: '11px', color: 'var(--text-muted)', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                style={{ fontSize: '10.5px', color: 'var(--text-muted)', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '2px' }}
                               >
-                                PDF <IconExternalLink size={10} />
+                                PDF <IconExternalLink size={9} />
                               </a>
                             )}
                           </div>
                         ) : (
-                          <span className="tag" style={{ opacity: 0.6 }}>Sub</span>
+                          <span className="tag" style={{ opacity: 0.6, fontSize: '10px', padding: '1px 5px' }}>Sub</span>
                         )}
                       </td>
 
-                      <td>
-                        <span className="tag tag-accent">{paper.source || 'Scholar'}</span>
+                      <td style={{ minWidth: '65px', whiteSpace: 'nowrap' }}>
+                        <span className="tag tag-accent" style={{ fontSize: '10px', padding: '1px 5px' }}>{paper.source || 'Scholar'}</span>
                       </td>
 
-                      <td>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <td style={{ minWidth: '90px', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                           <button 
                             className="btn btn-secondary btn-sm" 
                             onClick={() => onSelectPaper(paper.id)}
-                            style={{ fontWeight: 600 }}
+                            style={{ fontWeight: 600, padding: '3px 8px', fontSize: '11.5px', textAlign: 'center' }}
                           >
-                            Inspect Record
+                            Inspect
                           </button>
                           {onOpenCite && (
                             <button 
                               className="btn btn-secondary btn-sm"
                               onClick={() => onOpenCite(paper)}
                               title="Format citation (APA, MLA, Chicago, IEEE, Harvard, BibTeX)"
-                              style={{ fontSize: '11px', padding: '3px 6px' }}
+                              style={{ fontSize: '11px', padding: '2px 6px', textAlign: 'center' }}
                             >
                               Cite
                             </button>
@@ -428,7 +432,7 @@ export default function DashboardView({ summary, loading, onSelectPaper, onSelec
                             <button
                               className="btn btn-secondary btn-sm"
                               onClick={() => onAddToCompare(paper.id)}
-                              style={{ fontSize: '11px', padding: '3px 6px' }}
+                              style={{ fontSize: '11px', padding: '2px 6px', textAlign: 'center' }}
                             >
                               + Compare
                             </button>

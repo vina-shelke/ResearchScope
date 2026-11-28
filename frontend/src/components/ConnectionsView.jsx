@@ -364,7 +364,7 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
     switch (type) {
       case 'Paper': return '#3b82f6';       // Academic Blue
       case 'Author': return '#10b981';      // Sage / Forest Green
-      case 'Institution': return '#f59e0b'; // Warm Sepia / Amber
+      case 'Institution': return '#0ea5e9'; // Academic Cyan / Sky
       case 'Topic': return '#8b5cf6';       // Refined Amethyst
       default: return '#6b7280';
     }
@@ -374,7 +374,7 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
     switch (type) {
       case 'WROTE': return '#10b981';
       case 'HAS_TOPIC': return '#8b5cf6';
-      case 'AFFILIATED_WITH': return '#f59e0b';
+      case 'AFFILIATED_WITH': return '#0ea5e9';
       case 'CITES': return '#3b82f6';
       case 'SIMILAR_TOPIC': return '#94a3b8';
       default: return '#64748b';
@@ -844,7 +844,7 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
                     backgroundColor: 'var(--bg-surface)',
                     border: '1px solid var(--border-color)',
                     borderRadius: 'var(--radius-sm)',
-                    boxShadow: 'var(--shadow-skeuo-modal)',
+                    boxShadow: 'var(--shadow-modal)',
                     zIndex: 100,
                     maxHeight: '260px',
                     overflowY: 'auto'
@@ -991,7 +991,7 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
           overflow: 'hidden',
           cursor: isPanning ? 'grabbing' : draggingNodeId ? 'move' : 'grab',
           userSelect: 'none',
-          boxShadow: 'var(--shadow-skeuo-card)'
+          boxShadow: 'var(--shadow-sm)'
         }}
       >
         {/* Polite Notification Toast when scrolling without ⌘/Ctrl key */}
@@ -1003,7 +1003,7 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
             transform: 'translateX(-50%)',
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-color)',
-            boxShadow: 'var(--shadow-skeuo-modal)',
+            boxShadow: 'var(--shadow-modal)',
             padding: '7px 16px',
             borderRadius: 'var(--radius-sm)',
             fontSize: '12px',
@@ -1031,7 +1031,7 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
           padding: '4px 10px',
           borderRadius: 'var(--radius-xs)',
           border: '1px solid var(--border-color)',
-          boxShadow: 'var(--shadow-skeuo-sm)',
+          boxShadow: 'var(--shadow-xs)',
           zIndex: 10
         }}>
           <IconInfo size={13} />
@@ -1287,7 +1287,7 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
                     />
                   )}
 
-                  {/* Outer bezel ring for physical skeuomorphic depth */}
+                  {/* Outer ring for node accent */}
                   <circle
                     r={node.type === 'Paper' ? 12 : 9}
                     fill={color}
@@ -1341,7 +1341,7 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
             marginTop: '16px', 
             borderLeft: `5px solid ${getNodeColor(selectedNode.type)}`, 
             padding: '20px 24px',
-            boxShadow: 'var(--shadow-skeuo-card)'
+            boxShadow: 'var(--shadow-sm)'
           }}
         >
           {/* Top Row: Meta info & Action Buttons */}

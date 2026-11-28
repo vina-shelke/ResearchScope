@@ -25,14 +25,14 @@ export default function WorkspaceEmptyState({ onFindPapers, onNewProject }) {
           width: '64px',
           height: '64px',
           margin: '0 auto 20px auto',
-          borderRadius: '16px',
+          borderRadius: 'var(--radius-sm)',
           backgroundColor: 'var(--bg-subtle)',
           border: '1px solid var(--border-color)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           color: 'var(--text-main)',
-          boxShadow: 'var(--shadow-skeuo-sm)'
+          boxShadow: 'var(--shadow-xs)'
         }}>
           {/* Pure SVG academic stack icon */}
           <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

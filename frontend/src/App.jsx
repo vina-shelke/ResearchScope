@@ -16,6 +16,9 @@ import PaperDetailModal from './components/PaperDetailModal';
 import CitationModal from './components/CitationModal';
 import CommandPalette from './components/CommandPalette';
 import AuthModal from './components/AuthModal';
+import TopicAlertsModal from './components/TopicAlertsModal';
+import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
+import PdfReaderModal from './components/PdfReaderModal';
 import { fetchLandscape, fetchPaperById, getStoredAuth, fetchCurrentUser, logoutUser } from './api/client';
 import { useToast } from './components/Toast';
 
@@ -44,6 +47,9 @@ export default function App() {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [citePaper, setCitePaper] = useState(null);
   const [aiTargetPaper, setAiTargetPaper] = useState(null);
+  const [isAlertsModalOpen, setIsAlertsModalOpen] = useState(false);
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [globalPdfPaper, setGlobalPdfPaper] = useState(null);
 
   // Authenticated User & Scholarly Profile State
   const [currentUser, setCurrentUser] = useState(() => {
@@ -78,12 +84,31 @@ export default function App() {
     toast.info('You have signed out of your research workspace.');
   };
 
-  // Global Scholarly Hotkeys: ⌘K / Ctrl+K opens Command Palette
+  // Global Scholarly Hotkeys: ⌘K (Command Palette), ? (Keyboard Shortcuts Cheatsheet)
   useEffect(() => {
     const handleKeyDown = (e) => {
+      const activeEl = document.activeElement;
+      const isInput = activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName);
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandPaletteOpen(prev => !prev);
+        return;
+      }
+
+      if (!isInput) {
+        if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+          e.preventDefault();
+          setShortcutsModalOpen(prev => !prev);
+          return;
+        }
+        if (e.key === 'Escape') {
+          setShortcutsModalOpen(false);
+          setCommandPaletteOpen(false);
+          setIsAlertsModalOpen(false);
+          setCitePaper(null);
+          setGlobalPdfPaper(null);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -241,6 +266,8 @@ export default function App() {
         currentUser={currentUser}
         onOpenAuthModal={handleOpenAuthModal}
         onLogout={handleLogout}
+        onOpenAlerts={() => setIsAlertsModalOpen(true)}
+        onOpenShortcuts={() => setShortcutsModalOpen(true)}
       />
 
       <main className="main-content">
@@ -400,6 +427,17 @@ export default function App() {
         }}
         onToggleTheme={handleToggleTheme}
         currentTheme={theme}
+        onSearch={handleGlobalSearch}
+        onOpenAlerts={() => setIsAlertsModalOpen(true)}
+        onOpenAuthModal={handleOpenAuthModal}
+        onOpenShortcuts={() => setShortcutsModalOpen(true)}
+      />
+
+      {/* Topic Alerts & Research Monitoring Modal */}
+      <TopicAlertsModal
+        isOpen={isAlertsModalOpen}
+        onClose={() => setIsAlertsModalOpen(false)}
+        onSelectPaper={handleSelectPaper}
       />
 
       {/* User Login, Sign Up & Scholarly Onboarding Modal */}
@@ -410,6 +448,26 @@ export default function App() {
         onAuthSuccess={handleAuthSuccess}
         currentUser={currentUser}
       />
+
+      {/* Global Academic Keyboard Shortcuts Modal (?) */}
+      <KeyboardShortcutsModal
+        isOpen={shortcutsModalOpen}
+        onClose={() => setShortcutsModalOpen(false)}
+      />
+
+      {/* Global Open-Access PDF Reader Modal */}
+      {globalPdfPaper && (
+        <PdfReaderModal
+          paper={globalPdfPaper}
+          onClose={() => setGlobalPdfPaper(null)}
+          onOpenCite={(p) => setCitePaper(p)}
+          onOpenAiAssistant={(p) => {
+            setAiTargetPaper(p);
+            setActiveTab('ai');
+            setGlobalPdfPaper(null);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -30,6 +30,9 @@ import SavedComparisonsList from './workspace/SavedComparisonsList';
 import SavedGapsList from './workspace/SavedGapsList';
 import LiteratureReviewGenerator from './LiteratureReviewGenerator';
 import ResearchCollaborationView from './ResearchCollaborationView';
+import WorkspacePaperSearchModal from './workspace/WorkspacePaperSearchModal';
+import WorkspaceGapModal from './workspace/WorkspaceGapModal';
+import SynthesisMatrixView from './workspace/SynthesisMatrixView';
 
 export default function WorkspaceView({
   onSelectPaper,
@@ -41,7 +44,7 @@ export default function WorkspaceView({
   onOpenCite
 }) {
   const toast = useToast();
-  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState('reading'); // reading, projects, searches, comparisons, gaps
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState('reading'); // reading, reviews, teams, projects, searches, comparisons, gaps
   const [papers, setPapers] = useState([]);
   const [projects, setProjects] = useState([]);
   const [searches, setSearches] = useState([]);
@@ -51,6 +54,8 @@ export default function WorkspaceView({
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showNewProjectForm, setShowNewProjectForm] = useState(false);
+  const [showPaperSearchModal, setShowPaperSearchModal] = useState(false);
+  const [showGapModal, setShowGapModal] = useState(false);
 
   const loadData = () => {
     setLoading(true);
@@ -179,18 +184,14 @@ export default function WorkspaceView({
     }
   };
 
-  // Quick Action handlers
+  // Quick Action handlers (Seamless & in-workspace)
   const handleQuickNewProject = () => {
     setActiveWorkspaceTab('projects');
     setShowNewProjectForm(true);
   };
 
   const handleQuickFindPapers = () => {
-    if (setActiveTab) {
-      setActiveTab('papers');
-    } else if (onRunSearch) {
-      onRunSearch('');
-    }
+    setShowPaperSearchModal(true);
   };
 
   const handleQuickStartReview = () => {
@@ -198,13 +199,16 @@ export default function WorkspaceView({
   };
 
   const handleQuickAnalyzeGap = () => {
-    if (setActiveTab) {
-      setActiveTab('gaps');
-    }
+    setShowGapModal(true);
+  };
+
+  const handleQuickOpenTeams = () => {
+    setActiveWorkspaceTab('teams');
   };
 
   const tabs = [
     { id: 'reading', label: 'Reading Tracker', count: papers.length },
+    { id: 'matrix', label: 'Synthesis Matrix', count: papers.length },
     { id: 'reviews', label: 'Literature Reviews', count: reviews.length },
     { id: 'teams', label: 'Research Teams', count: teams.length },
     { id: 'projects', label: 'Research Projects', count: projects.length },
@@ -229,13 +233,15 @@ export default function WorkspaceView({
         csvUrl={getWorkspaceCsvUrl()}
       />
 
-      {/* 2. Quick Actions Bar */}
+      {/* 2. Persistent Quick Actions Bar (Never hidden, keeps all shortcuts accessible) */}
       <WorkspaceQuickActions
+        activeWorkspaceTab={activeWorkspaceTab}
         onNewProject={handleQuickNewProject}
         onFindPapers={handleQuickFindPapers}
         onOpenAiAssistant={() => setActiveTab && setActiveTab('ai')}
         onStartLiteratureReview={handleQuickStartReview}
         onAnalyzeGap={handleQuickAnalyzeGap}
+        onOpenTeams={handleQuickOpenTeams}
       />
 
       {/* 3. Sub-Navigation Tabs */}
@@ -309,6 +315,16 @@ export default function WorkspaceView({
             )
           )}
 
+          {/* Tab 1.2: Literature Review Synthesis Matrix */}
+          {activeWorkspaceTab === 'matrix' && (
+            <SynthesisMatrixView
+              papers={papers}
+              onSelectPaper={onSelectPaper}
+              onOpenCite={onOpenCite}
+              onUpdatePaperNotes={handleSaveNotes}
+            />
+          )}
+
           {/* Tab 1.5: Literature Reviews Generator */}
           {activeWorkspaceTab === 'reviews' && (
             <LiteratureReviewGenerator
@@ -363,6 +379,31 @@ export default function WorkspaceView({
           )}
         </div>
       )}
+
+      {/* In-Workspace Fast Paper Discovery & Bookmarking Modal */}
+      <WorkspacePaperSearchModal
+        isOpen={showPaperSearchModal}
+        onClose={() => setShowPaperSearchModal(false)}
+        projects={projects}
+        onPaperSaved={() => {
+          fetchWorkspacePapers().then(p => setPapers(p || [])).catch(() => {});
+        }}
+        onOpenFullCatalog={() => {
+          if (setActiveTab) setActiveTab('papers');
+        }}
+      />
+
+      {/* In-Workspace Fast Research Gap Scanner Modal */}
+      <WorkspaceGapModal
+        isOpen={showGapModal}
+        onClose={() => setShowGapModal(false)}
+        onGapSaved={() => {
+          fetchSavedGapAnalyses().then(g => setGaps(g || [])).catch(() => {});
+        }}
+        onOpenFullGaps={() => {
+          if (setActiveTab) setActiveTab('gaps');
+        }}
+      />
     </div>
   );
 }
