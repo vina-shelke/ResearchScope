@@ -192,6 +192,15 @@ public class WorkspaceController {
         return ResponseEntity.ok(Map.of("message", "Gap analysis removed", "id", id, "success", true));
     }
 
+    @GetMapping("/prisma")
+    public ResponseEntity<Map<String, Object>> getPrismaSummary(
+            @RequestParam(value = "projectId", required = false) String projectId,
+            HttpServletRequest request
+    ) {
+        String userId = authContext.getCurrentUserId(request);
+        return ResponseEntity.ok(workspaceService.getPrismaSummary(userId, projectId));
+    }
+
     // --- Exports ---
     @GetMapping(value = "/export/bibtex", produces = "text/plain")
     public ResponseEntity<String> exportBibTeX(
@@ -206,6 +215,19 @@ public class WorkspaceController {
                 .body(bibtex);
     }
 
+    @GetMapping(value = "/export/ris", produces = "application/x-research-info-systems")
+    public ResponseEntity<String> exportRis(
+            @RequestParam(value = "collection", required = false) String collection,
+            @RequestParam(value = "projectId", required = false) String projectId,
+            HttpServletRequest request
+    ) {
+        String userId = authContext.getCurrentUserId(request);
+        String ris = workspaceService.exportRis(userId, collection, projectId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"workspace-references.ris\"")
+                .body(ris);
+    }
+
     @GetMapping(value = "/export/csv", produces = "text/csv")
     public ResponseEntity<String> exportCsv(
             @RequestParam(value = "collection", required = false) String collection,
@@ -217,5 +239,31 @@ public class WorkspaceController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"workspace-references.csv\"")
                 .body(csv);
+    }
+
+    @GetMapping(value = "/export/markdown", produces = "text/markdown")
+    public ResponseEntity<String> exportMarkdown(
+            @RequestParam(value = "collection", required = false) String collection,
+            @RequestParam(value = "projectId", required = false) String projectId,
+            HttpServletRequest request
+    ) {
+        String userId = authContext.getCurrentUserId(request);
+        String md = workspaceService.exportMarkdown(userId, collection, projectId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"workspace-references.md\"")
+                .body(md);
+    }
+
+    @GetMapping(value = "/export/latex", produces = "application/x-tex")
+    public ResponseEntity<String> exportLatex(
+            @RequestParam(value = "collection", required = false) String collection,
+            @RequestParam(value = "projectId", required = false) String projectId,
+            HttpServletRequest request
+    ) {
+        String userId = authContext.getCurrentUserId(request);
+        String tex = workspaceService.exportLatex(userId, collection, projectId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"workspace-review.tex\"")
+                .body(tex);
     }
 }

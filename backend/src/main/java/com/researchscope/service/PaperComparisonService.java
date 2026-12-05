@@ -203,6 +203,36 @@ public class PaperComparisonService {
         sb.append("\n");
     }
 
+    public String exportComparisonBibTeX(List<String> paperIds) {
+        List<Paper> papers = paperRepository.findAllById(paperIds != null ? paperIds : List.of());
+        List<PaperDTO> dtos = paperService.toPaperDTOs(papers);
+        StringBuilder sb = new StringBuilder();
+        for (PaperDTO dto : dtos) {
+            sb.append(paperService.generateBibTeX(dto)).append("\n\n");
+        }
+        return sb.toString();
+    }
+
+    public String exportComparisonRis(List<String> paperIds) {
+        List<Paper> papers = paperRepository.findAllById(paperIds != null ? paperIds : List.of());
+        List<PaperDTO> dtos = paperService.toPaperDTOs(papers);
+        StringBuilder sb = new StringBuilder();
+        for (PaperDTO dto : dtos) {
+            sb.append(paperService.generateRis(dto)).append("\n");
+        }
+        return sb.toString();
+    }
+
+    public String exportComparisonMarkdown(List<String> paperIds) {
+        List<Paper> papers = paperRepository.findAllById(paperIds != null ? paperIds : List.of());
+        return paperService.generateMarkdownTable(paperService.toPaperDTOs(papers), "Comparative Literature Matrix");
+    }
+
+    public String exportComparisonLatex(List<String> paperIds) {
+        List<Paper> papers = paperRepository.findAllById(paperIds != null ? paperIds : List.of());
+        return paperService.generateLatexDocument(paperService.toPaperDTOs(papers), "Comparative Paper Synthesis");
+    }
+
     private String escapeCsv(String str) {
         if (str == null) return "";
         return str.replace("\"", "\"\"");

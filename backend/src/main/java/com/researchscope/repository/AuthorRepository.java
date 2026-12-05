@@ -16,6 +16,7 @@ public interface AuthorRepository extends JpaRepository<Author, String> {
 
     Optional<Author> findByNameIgnoreCase(String name);
     Optional<Author> findByOpenAlexId(String openAlexId);
+    Optional<Author> findByOrcid(String orcid);
 
     @Query("SELECT a FROM Author a WHERE (:query IS NULL OR LOWER(a.name) LIKE LOWER(CONCAT('%', :query, '%')))")
     Page<Author> searchAuthors(@Param("query") String query, Pageable pageable);

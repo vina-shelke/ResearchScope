@@ -1,22 +1,34 @@
 package com.researchscope.controller;
 
+import com.researchscope.config.AuthContext;
 import com.researchscope.dto.IngestionJobDTO;
 import com.researchscope.dto.PaperDTO;
+import com.researchscope.service.BibtexRisImportService;
 import com.researchscope.service.DataIngestionService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/ingestion")
 public class IngestionController {
 
     private final DataIngestionService dataIngestionService;
+    private final BibtexRisImportService bibtexRisImportService;
+    private final AuthContext authContext;
 
-    public IngestionController(DataIngestionService dataIngestionService) {
+    public IngestionController(
+            DataIngestionService dataIngestionService,
+            BibtexRisImportService bibtexRisImportService,
+            AuthContext authContext
+    ) {
         this.dataIngestionService = dataIngestionService;
+        this.bibtexRisImportService = bibtexRisImportService;
+        this.authContext = authContext;
     }
 
     @PostMapping("/jobs")
@@ -47,5 +59,19 @@ public class IngestionController {
         }
         List<PaperDTO> papers = dataIngestionService.ingestResearchTopic(query.trim());
         return ResponseEntity.ok(papers);
+    }
+
+    @PostMapping("/import")
+    public ResponseEntity<Map<String, Object>> importBibliography(
+            @RequestBody Map<String, String> payload,
+            HttpServletRequest request
+    ) {
+        String content = payload != null ? payload.get("content") : null;
+        String projectId = payload != null ? payload.get("projectId") : null;
+        if (content == null || content.isBlank()) {
+            throw new IllegalArgumentException("BibTeX or RIS content is required");
+        }
+        String userId = authContext.getCurrentUserId(request);
+        return ResponseEntity.ok(bibtexRisImportService.importContent(content, userId, projectId));
     }
 }

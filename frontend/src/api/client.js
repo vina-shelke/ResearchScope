@@ -12,11 +12,57 @@ const getApiBase = () => {
 
 const API_BASE = getApiBase();
 
+const apiResponseCache = new Map();
+const inFlightRequests = new Map();
+
+export function invalidateApiCache(prefix = '') {
+  if (!prefix) {
+    apiResponseCache.clear();
+    return;
+  }
+  for (const key of apiResponseCache.keys()) {
+    if (key.includes(prefix)) {
+      apiResponseCache.delete(key);
+    }
+  }
+}
+
+async function cachedFetchJson(url, options = {}, ttlMs = 15000) {
+  const method = (options.method || 'GET').toUpperCase();
+  if (method !== 'GET') {
+    const res = await fetch(url, options);
+    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    return res.json();
+  }
+
+  const now = Date.now();
+  const cached = apiResponseCache.get(url);
+  if (cached && now - cached.ts < ttlMs) {
+    return cached.data;
+  }
+
+  if (inFlightRequests.has(url)) {
+    return inFlightRequests.get(url);
+  }
+
+  const promise = fetch(url, options)
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      const data = await res.json();
+      apiResponseCache.set(url, { ts: Date.now(), data });
+      return data;
+    })
+    .finally(() => {
+      inFlightRequests.delete(url);
+    });
+
+  inFlightRequests.set(url, promise);
+  return promise;
+}
+
 export async function fetchLandscape(query = '') {
   const url = query ? `${API_BASE}/research-landscape?q=${encodeURIComponent(query)}` : `${API_BASE}/research-landscape`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Failed to fetch research landscape');
-  return res.json();
+  return cachedFetchJson(url, {}, 20000);
 }
 
 export async function fetchPapers(params = {}) {
@@ -269,7 +315,6 @@ export function getAuthHeaders(customHeaders = {}) {
   const auth = getStoredAuth();
   if (auth && (auth.token || auth.user?.id || auth.id)) {
     const token = auth.token || auth.user?.id || auth.id;
-    headers['X-User-Id'] = token;
     headers['Authorization'] = `Bearer ${token}`;
   }
   return headers;
@@ -869,5 +914,137 @@ export async function fetchAlertNotifications() {
   if (!res.ok) throw new Error('Failed to fetch alert notifications');
   return res.json();
 }
+
+export async function runAlertsNow() {
+  const res = await fetch(`${API_BASE}/alerts/run`, {
+    method: 'POST',
+    headers: getAuthHeaders()
+  });
+  if (!res.ok) throw new Error('Failed to run topic alert checks');
+  return res.json();
+}
+
+// --- Streaming AI Assistant (SSE) ---
+export async function askAiAssistantStream(payload, { onMetadata, onToken, onDone, onError, signal } = {}) {
+  const res = await fetch(`${API_BASE}/ai/ask/stream`, {
+    method: 'POST',
+    headers: getAuthHeaders({ Accept: 'text/event-stream' }),
+    body: JSON.stringify(payload),
+    signal
+  });
+  if (!res.ok || !res.body) {
+    throw new Error(`AI stream failed (${res.status})`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let finalPayload = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const events = buffer.split('\n\n');
+    buffer = events.pop() || '';
+
+    for (const evtBlock of events) {
+      if (!evtBlock.trim()) continue;
+      let eventName = 'message';
+      const dataLines = [];
+      for (const line of evtBlock.split('\n')) {
+        if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      if (dataLines.length === 0) continue;
+      const rawData = dataLines.join('\n');
+      let parsed;
+      try {
+        parsed = JSON.parse(rawData);
+      } catch {
+        parsed = rawData;
+      }
+
+      if (eventName === 'metadata' && onMetadata) {
+        onMetadata(parsed);
+      } else if (eventName === 'token' && onToken) {
+        onToken(parsed?.delta || '');
+      } else if (eventName === 'done') {
+        finalPayload = parsed;
+        if (onDone) onDone(parsed);
+      } else if (eventName === 'error') {
+        if (onError) onError(new Error(parsed?.message || 'AI stream error'));
+      }
+    }
+  }
+  return finalPayload;
+}
+
+// --- BibTeX / RIS Ingestion & Import ---
+export async function importBibliography(content, projectId = '') {
+  const res = await fetch(`${API_BASE}/ingestion/import`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ content, projectId: projectId || '' })
+  });
+  if (!res.ok) {
+    const err = await res.text().catch(() => '');
+    throw new Error(err || 'Failed to import bibliography');
+  }
+  invalidateApiCache();
+  return res.json();
+}
+
+// --- PRISMA Screening Summary & Additional Exports ---
+export async function fetchPrismaSummary(projectId = '') {
+  const url = projectId
+    ? `${API_BASE}/workspace/prisma?projectId=${encodeURIComponent(projectId)}`
+    : `${API_BASE}/workspace/prisma`;
+  const res = await fetch(url, { headers: getAuthHeaders() });
+  if (!res.ok) throw new Error('Failed to fetch PRISMA summary');
+  return res.json();
+}
+
+export function getWorkspaceRisUrl(projectId = '') {
+  return projectId
+    ? `${API_BASE}/workspace/export/ris?projectId=${encodeURIComponent(projectId)}`
+    : `${API_BASE}/workspace/export/ris`;
+}
+
+export function getWorkspaceMarkdownUrl(projectId = '') {
+  return projectId
+    ? `${API_BASE}/workspace/export/markdown?projectId=${encodeURIComponent(projectId)}`
+    : `${API_BASE}/workspace/export/markdown`;
+}
+
+export function getWorkspaceLatexUrl(projectId = '') {
+  return projectId
+    ? `${API_BASE}/workspace/export/latex?projectId=${encodeURIComponent(projectId)}`
+    : `${API_BASE}/workspace/export/latex`;
+}
+
+export async function exportComparisonFormat(paperIds, format = 'csv') {
+  const res = await fetch(`${API_BASE}/paper-comparison/export/${encodeURIComponent(format)}`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ paperIds })
+  });
+  if (!res.ok) throw new Error(`Failed to export comparison as ${format}`);
+  return res.blob();
+}
+
+export async function expandPaperCitations(paperId) {
+  const res = await fetch(`${API_BASE}/research-connections/expand-citations?paperId=${encodeURIComponent(paperId)}`, {
+    method: 'POST',
+    headers: getAuthHeaders()
+  });
+  if (!res.ok) throw new Error('Failed to expand paper citations');
+  return res.json();
+}
+
 
 

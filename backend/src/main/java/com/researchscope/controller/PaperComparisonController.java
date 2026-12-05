@@ -42,4 +42,36 @@ public class PaperComparisonController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"paper-comparison.csv\"")
                 .body(csv);
     }
+
+    @PostMapping(value = "/export/bibtex", produces = "text/plain")
+    public ResponseEntity<String> exportComparisonBibTeX(@RequestBody PaperComparisonRequest request) {
+        List<String> ids = (request != null && request.getPaperIds() != null) ? request.getPaperIds() : List.of();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"paper-comparison.bib\"")
+                .body(paperComparisonService.exportComparisonBibTeX(ids));
+    }
+
+    @PostMapping(value = "/export/ris", produces = "application/x-research-info-systems")
+    public ResponseEntity<String> exportComparisonRis(@RequestBody PaperComparisonRequest request) {
+        List<String> ids = (request != null && request.getPaperIds() != null) ? request.getPaperIds() : List.of();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"paper-comparison.ris\"")
+                .body(paperComparisonService.exportComparisonRis(ids));
+    }
+
+    @PostMapping(value = "/export/markdown", produces = "text/markdown")
+    public ResponseEntity<String> exportComparisonMarkdown(@RequestBody PaperComparisonRequest request) {
+        List<String> ids = (request != null && request.getPaperIds() != null) ? request.getPaperIds() : List.of();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"paper-comparison.md\"")
+                .body(paperComparisonService.exportComparisonMarkdown(ids));
+    }
+
+    @PostMapping(value = "/export/latex", produces = "application/x-tex")
+    public ResponseEntity<String> exportComparisonLatex(@RequestBody PaperComparisonRequest request) {
+        List<String> ids = (request != null && request.getPaperIds() != null) ? request.getPaperIds() : List.of();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"paper-comparison.tex\"")
+                .body(paperComparisonService.exportComparisonLatex(ids));
+    }
 }

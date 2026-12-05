@@ -1,17 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import Header from './components/Header';
 import DashboardView from './components/DashboardView';
-import PapersView from './components/PapersView';
-import ResearchGapsView from './components/ResearchGapsView';
-import PaperComparisonView from './components/PaperComparisonView';
-import ConnectionsView from './components/ConnectionsView';
-import WorkspaceView from './components/WorkspaceView';
-import AuthorsView from './components/AuthorsView';
-import InstitutionsView from './components/InstitutionsView';
-import TopicsView from './components/TopicsView';
-import CitationsView from './components/CitationsView';
-import SavedPapersView from './components/SavedPapersView';
-import AiAssistantView from './components/AiAssistantView';
+const PapersView = lazy(() => import('./components/PapersView'));
+const ResearchGapsView = lazy(() => import('./components/ResearchGapsView'));
+const PaperComparisonView = lazy(() => import('./components/PaperComparisonView'));
+const ConnectionsView = lazy(() => import('./components/ConnectionsView'));
+const WorkspaceView = lazy(() => import('./components/WorkspaceView'));
+const AuthorsView = lazy(() => import('./components/AuthorsView'));
+const InstitutionsView = lazy(() => import('./components/InstitutionsView'));
+const TopicsView = lazy(() => import('./components/TopicsView'));
+const CitationsView = lazy(() => import('./components/CitationsView'));
+const SavedPapersView = lazy(() => import('./components/SavedPapersView'));
+const AiAssistantView = lazy(() => import('./components/AiAssistantView'));
 import PaperDetailModal from './components/PaperDetailModal';
 import CitationModal from './components/CitationModal';
 import CommandPalette from './components/CommandPalette';
@@ -271,6 +271,7 @@ export default function App() {
       />
 
       <main className="main-content">
+        <Suspense fallback={<div className="panel" style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading research module...</div>}>
         {/* 1. Overview & Trends */}
         {activeTab === 'dashboard' && (
           <DashboardView 
@@ -365,6 +366,7 @@ export default function App() {
         {activeTab === 'saved' && (
           <SavedPapersView onSelectPaper={handleSelectPaper} />
         )}
+        </Suspense>
       </main>
 
       {/* Floating Comparison Tray Shortcut when papers are selected and not currently on comparison tab */}

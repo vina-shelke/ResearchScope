@@ -16,6 +16,7 @@ import {
   getTeamMatrixCsvUrl,
   fetchPapers
 } from '../api/client';
+import { subscribeToTeamEvents } from '../api/stompClient';
 import {
   IconCheck,
   IconClose,
@@ -40,6 +41,7 @@ export default function ResearchCollaborationView({
   const [activeTeamId, setActiveTeamId] = useState(null);
   const [teamDetails, setTeamDetails] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [liveConnected, setLiveConnected] = useState(false);
   const [subTab, setSubTab] = useState('literature'); // 'literature' | 'members'
 
   // Modals
@@ -105,6 +107,28 @@ export default function ResearchCollaborationView({
   useEffect(() => {
     loadTeams();
   }, []);
+
+  useEffect(() => {
+    if (!activeTeamId) return undefined;
+    const unsubscribe = subscribeToTeamEvents(
+      activeTeamId,
+      (evt) => {
+        if (evt?.eventType) {
+          loadTeamDetails(activeTeamId);
+          if (selectedPaperForComments && evt.eventType === 'COMMENT_ADDED') {
+            fetchTeamPaperComments(activeTeamId, selectedPaperForComments.paperId)
+              .then(setComments)
+              .catch(() => {});
+          }
+        }
+      },
+      (connected) => setLiveConnected(connected)
+    );
+    return () => {
+      setLiveConnected(false);
+      unsubscribe();
+    };
+  }, [activeTeamId]);
 
   const handleSelectTeam = (id) => {
     setActiveTeamId(id);
@@ -420,8 +444,16 @@ export default function ResearchCollaborationView({
             </button>
 
             {activeTeamId && (
-              <a
-                href={getTeamMatrixCsvUrl(activeTeamId)}
+              <>
+                <span
+                  className={`tag ${liveConnected ? 'tag-success' : ''}`}
+                  style={{ fontSize: '11px' }}
+                  title={liveConnected ? 'WebSocket real-time team sync active' : 'Real-time sync standby'}
+                >
+                  {liveConnected ? 'Live Sync On' : 'Sync Standby'}
+                </span>
+                <a
+                  href={getTeamMatrixCsvUrl(activeTeamId)}
                 download="team-literature-matrix.csv"
                 className="btn btn-secondary btn-sm"
                 style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -429,6 +461,7 @@ export default function ResearchCollaborationView({
               >
                 <IconDownload size={14} /> Export Matrix CSV
               </a>
+              </>
             )}
           </div>
         </div>

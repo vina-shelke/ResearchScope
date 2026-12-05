@@ -11,6 +11,9 @@ import com.researchscope.repository.TeamCommentRepository;
 import com.researchscope.repository.TeamMemberRepository;
 import com.researchscope.repository.TeamPaperRepository;
 import com.researchscope.repository.UserRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,18 +29,36 @@ public class TeamCollaborationService {
     private final TeamPaperRepository paperRepository;
     private final TeamCommentRepository commentRepository;
     private final UserRepository userRepository;
+    private final ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider;
 
+    @Autowired
     public TeamCollaborationService(
             ResearchTeamRepository teamRepository,
             TeamMemberRepository memberRepository,
             TeamPaperRepository paperRepository,
             TeamCommentRepository commentRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider) {
         this.teamRepository = teamRepository;
         this.memberRepository = memberRepository;
         this.paperRepository = paperRepository;
         this.commentRepository = commentRepository;
         this.userRepository = userRepository;
+        this.messagingTemplateProvider = messagingTemplateProvider;
+    }
+
+    private void broadcastTeamEvent(Long teamId, String eventType, String actorUserId, Object payload) {
+        SimpMessagingTemplate template = messagingTemplateProvider != null ? messagingTemplateProvider.getIfAvailable() : null;
+        if (template == null) return;
+        try {
+            Map<String, Object> msg = new LinkedHashMap<>();
+            msg.put("teamId", teamId);
+            msg.put("eventType", eventType);
+            msg.put("actorUserId", actorUserId);
+            msg.put("timestamp", LocalDateTime.now().toString());
+            msg.put("payload", payload);
+            template.convertAndSend("/topic/teams/" + teamId, msg);
+        } catch (Exception ignored) {}
     }
 
     @Transactional
@@ -258,7 +279,9 @@ public class TeamCollaborationService {
         }
 
         TeamPaper saved = paperRepository.save(paper);
-        return toTeamPaperDTO(saved);
+        TeamPaperDTO dto = toTeamPaperDTO(saved);
+        broadcastTeamEvent(teamId, "PAPER_ADDED", userId, dto);
+        return dto;
     }
 
     @Transactional
@@ -290,7 +313,9 @@ public class TeamCollaborationService {
         }
 
         TeamPaper updated = paperRepository.save(paper);
-        return toTeamPaperDTO(updated);
+        TeamPaperDTO dto = toTeamPaperDTO(updated);
+        broadcastTeamEvent(teamId, "PAPER_UPDATED", userId, dto);
+        return dto;
     }
 
     @Transactional
@@ -347,7 +372,9 @@ public class TeamCollaborationService {
             updatePaperConsensusTally(teamId, paperId);
         }
 
-        return toTeamCommentDTO(saved);
+        TeamCommentDTO dto = toTeamCommentDTO(saved);
+        broadcastTeamEvent(teamId, "COMMENT_ADDED", userId, dto);
+        return dto;
     }
 
     private void updatePaperConsensusTally(Long teamId, String paperId) {

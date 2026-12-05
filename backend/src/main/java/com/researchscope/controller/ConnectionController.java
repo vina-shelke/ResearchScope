@@ -42,4 +42,9 @@ public class ConnectionController {
         ResearchGraphDTO expansion = researchConnectionService.expandNode(nodeId, nodeType, limit);
         return ResponseEntity.ok(expansion);
     }
+
+    @PostMapping("/expand-citations")
+    public ResponseEntity<java.util.Map<String, Object>> expandCitations(@RequestParam("paperId") String paperId) {
+        return ResponseEntity.ok(researchConnectionService.expandCitationsForPaper(paperId));
+    }
 }

@@ -1,0 +1,55 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: researchscope-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: researchscope_db
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-researchscope_root}
+      MYSQL_USER: ${MYSQL_USER:-researchscope}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-researchscope_pass}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-researchscope_root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: researchscope-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/researchscope_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-researchscope}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-researchscope_pass}
+      FLYWAY_ENABLED: "true"
+      JWT_SECRET: ${JWT_SECRET:-ResearchScopeComposeJwtSecretChangeInProd2026!}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:80,http://localhost:8081
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENALEX_MAILTO: ${OPENALEX_MAILTO:-}
+      SEMANTIC_SCHOLAR_API_KEY: ${SEMANTIC_SCHOLAR_API_KEY:-}
+    ports:
+      - "8081:8081"
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: researchscope-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  mysql_data:

@@ -6,12 +6,16 @@ import com.researchscope.dto.InstitutionDTO;
 import com.researchscope.dto.PaperDTO;
 import com.researchscope.dto.TopicDTO;
 import com.researchscope.entity.*;
+import com.researchscope.integration.ArxivAdapter;
 import com.researchscope.integration.CrossrefAdapter;
 import com.researchscope.integration.OpenAlexAdapter;
+import com.researchscope.integration.PubMedAdapter;
 import com.researchscope.integration.SemanticScholarAdapter;
+import com.researchscope.integration.UnpaywallAdapter;
 import com.researchscope.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +29,9 @@ public class DataIngestionService {
     private final OpenAlexAdapter openAlexAdapter;
     private final CrossrefAdapter crossrefAdapter;
     private final SemanticScholarAdapter semanticScholarAdapter;
+    private final ArxivAdapter arxivAdapter;
+    private final PubMedAdapter pubMedAdapter;
+    private final UnpaywallAdapter unpaywallAdapter;
     private final DuplicateDetectionService duplicateDetectionService;
 
     private final PaperRepository paperRepository;
@@ -43,10 +50,14 @@ public class DataIngestionService {
     private final IngestionJobRepository ingestionJobRepository;
     private final PaperReferenceRepository paperReferenceRepository;
 
+    @Autowired
     public DataIngestionService(
             OpenAlexAdapter openAlexAdapter,
             CrossrefAdapter crossrefAdapter,
             SemanticScholarAdapter semanticScholarAdapter,
+            ArxivAdapter arxivAdapter,
+            PubMedAdapter pubMedAdapter,
+            UnpaywallAdapter unpaywallAdapter,
             DuplicateDetectionService duplicateDetectionService,
             PaperRepository paperRepository,
             AuthorRepository authorRepository,
@@ -66,6 +77,9 @@ public class DataIngestionService {
         this.openAlexAdapter = openAlexAdapter;
         this.crossrefAdapter = crossrefAdapter;
         this.semanticScholarAdapter = semanticScholarAdapter;
+        this.arxivAdapter = arxivAdapter;
+        this.pubMedAdapter = pubMedAdapter;
+        this.unpaywallAdapter = unpaywallAdapter;
         this.duplicateDetectionService = duplicateDetectionService;
         this.paperRepository = paperRepository;
         this.authorRepository = authorRepository;
@@ -165,11 +179,47 @@ public class DataIngestionService {
             log.warn("Semantic Scholar query failed: {}", e.getMessage());
         }
 
-        log.info("Total raw papers fetched: OpenAlex={}, Crossref={}, SemanticScholar={}, Total={}",
-                openAlexResults.size(), crossrefResults.size(), semanticResults.size(), rawPapers.size());
+        // 4. Fetch from arXiv (preprints)
+        List<PaperDTO> arxivResults = Collections.emptyList();
+        if (arxivAdapter != null) {
+            try {
+                arxivResults = arxivAdapter.searchWorks(query, 15);
+                rawPapers.addAll(arxivResults);
+                recordIngestionJob(query, "arXiv", arxivResults.size());
+            } catch (Exception e) {
+                log.warn("arXiv query failed: {}", e.getMessage());
+            }
+        }
 
-        // 4. Normalization and Duplicate Detection / Merging
+        // 5. Fetch from PubMed (biomedical literature)
+        List<PaperDTO> pubmedResults = Collections.emptyList();
+        if (pubMedAdapter != null) {
+            try {
+                pubmedResults = pubMedAdapter.searchWorks(query, 10);
+                rawPapers.addAll(pubmedResults);
+                recordIngestionJob(query, "PubMed", pubmedResults.size());
+            } catch (Exception e) {
+                log.warn("PubMed query failed: {}", e.getMessage());
+            }
+        }
+
+        log.info("Total raw papers fetched: OpenAlex={}, Crossref={}, SemanticScholar={}, arXiv={}, PubMed={}, Total={}",
+                openAlexResults.size(), crossrefResults.size(), semanticResults.size(), arxivResults.size(), pubmedResults.size(), rawPapers.size());
+
+        // 6. Normalization and Duplicate Detection / Merging
         List<PaperDTO> deduplicatedPapers = duplicateDetectionService.deduplicateAndMerge(rawPapers);
+
+        // 7. Enrich missing OA PDF links via Unpaywall (bounded to avoid throttling)
+        if (unpaywallAdapter != null) {
+            int enrichedCount = 0;
+            for (PaperDTO p : deduplicatedPapers) {
+                if (enrichedCount >= 5) break;
+                if (p.getDoi() != null && (p.getPdfUrl() == null || p.getPdfUrl().isBlank())) {
+                    unpaywallAdapter.enrichOpenAccess(p);
+                    enrichedCount++;
+                }
+            }
+        }
         int duplicates = Math.max(0, rawPapers.size() - deduplicatedPapers.size());
         log.info("Total deduplicated papers to persist into MySQL: {} (duplicates merged: {})", deduplicatedPapers.size(), duplicates);
 
@@ -206,6 +256,23 @@ public class DataIngestionService {
         }
 
         return deduplicatedPapers;
+    }
+
+    private Author resolveOrCreateAuthor(AuthorDTO aDto) {
+        if (aDto.getOrcid() != null && !aDto.getOrcid().isBlank()) {
+            Optional<Author> byOrcid = authorRepository.findByOrcid(aDto.getOrcid().trim());
+            if (byOrcid.isPresent()) return byOrcid.get();
+        }
+        if (aDto.getOpenAlexId() != null && !aDto.getOpenAlexId().isBlank()) {
+            Optional<Author> byOa = authorRepository.findByOpenAlexId(aDto.getOpenAlexId().trim());
+            if (byOa.isPresent()) return byOa.get();
+        }
+        if (aDto.getName() != null && !aDto.getName().isBlank()) {
+            Optional<Author> byName = authorRepository.findByNameIgnoreCase(aDto.getName().trim());
+            if (byName.isPresent()) return byName.get();
+        }
+        return authorRepository.findById(aDto.getId())
+                .orElseGet(() -> new Author(aDto.getId(), aDto.getOpenAlexId(), aDto.getName(), aDto.getOrcid()));
     }
 
     private void updateJobFailure(String jobId, String errorMessage) {
@@ -288,21 +355,45 @@ public class DataIngestionService {
 
     @Transactional
     public void savePaperEntityGraph(PaperDTO dto) {
-        // Save Paper with rich scholarly metadata
-        Paper paper = paperRepository.findById(dto.getId()).orElseGet(Paper::new);
-        paper.setId(dto.getId());
+        // Deduplicate against stored records by normalized DOI first
+        String normalizedDoi = PaperService.normalizeDoi(dto.getDoi());
+        Paper paper = null;
+        if (normalizedDoi != null) {
+            paper = paperRepository.findByDoi(normalizedDoi).orElse(null);
+            dto.setDoi(normalizedDoi);
+        }
+        if (paper == null && dto.getId() != null) {
+            paper = paperRepository.findById(dto.getId()).orElse(null);
+        }
+        if (paper == null) {
+            paper = new Paper();
+            paper.setId(dto.getId());
+        } else {
+            dto.setId(paper.getId());
+        }
+
         paper.setTitle(dto.getTitle());
-        paper.setDoi(dto.getDoi());
+        paper.setDoi(normalizedDoi);
         paper.setAbstractText(dto.getAbstractText());
         paper.setPublicationYear(dto.getPublicationYear());
         paper.setPublicationDate(dto.getPublicationDate());
         paper.setVenue(dto.getVenue());
-        paper.setCitationCount(dto.getCitationCount() != null ? dto.getCitationCount() : 0);
+        if (dto.getIssn() != null && !dto.getIssn().isBlank()) {
+            paper.setIssn(dto.getIssn());
+        }
+        String normVenue = dto.getNormalizedVenue() != null ? dto.getNormalizedVenue() : PaperService.normalizeVenueName(dto.getVenue());
+        if (normVenue != null) {
+            paper.setNormalizedVenue(normVenue);
+        }
+        paper.setCitationCount(Math.max(
+                paper.getCitationCount() != null ? paper.getCitationCount() : 0,
+                dto.getCitationCount() != null ? dto.getCitationCount() : 0
+        ));
         paper.setSource(dto.getSource());
         paper.setSourceId(dto.getSourceId());
         paper.setUrl(dto.getUrl());
 
-        paper.setIsOpenAccess(Boolean.TRUE.equals(dto.getIsOpenAccess()));
+        paper.setIsOpenAccess(Boolean.TRUE.equals(dto.getIsOpenAccess()) || Boolean.TRUE.equals(paper.getIsOpenAccess()));
         if (dto.getPdfUrl() != null && !dto.getPdfUrl().isBlank()) {
             paper.setPdfUrl(dto.getPdfUrl());
         }
@@ -325,14 +416,17 @@ public class DataIngestionService {
             }
         }
 
-        // Save Authors
+        // Save Authors with ORCID & Name Disambiguation
         int authorOrder = 1;
         for (AuthorDTO aDto : dto.getAuthors()) {
-            Author author = authorRepository.findById(aDto.getId()).orElseGet(() -> new Author(aDto.getId(), aDto.getOpenAlexId(), aDto.getName()));
+            Author author = resolveOrCreateAuthor(aDto);
             author.setPaperCount((author.getPaperCount() != null ? author.getPaperCount() : 0) + 1);
             author.setCitationCount((author.getCitationCount() != null ? author.getCitationCount() : 0) + (dto.getCitationCount() != null ? dto.getCitationCount() : 0));
             if (aDto.getOrcid() != null && !aDto.getOrcid().isBlank()) {
                 author.setOrcid(aDto.getOrcid());
+            }
+            if (aDto.getOpenAlexId() != null && !aDto.getOpenAlexId().isBlank() && author.getOpenAlexId() == null) {
+                author.setOpenAlexId(aDto.getOpenAlexId());
             }
             authorRepository.save(author);
 

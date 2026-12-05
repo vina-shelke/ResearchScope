@@ -5,8 +5,10 @@ import com.researchscope.dto.AiAnswerResponse;
 import com.researchscope.dto.AiQuestionRequest;
 import com.researchscope.service.AiResearchService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 
@@ -33,6 +35,18 @@ public class AiAssistantController {
         String userId = authContext.getCurrentUserId(httpRequest);
         AiAnswerResponse response = aiResearchService.answerResearchQuestion(request, userId);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping(value = "/ask/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter askQuestionStream(
+            @RequestBody AiQuestionRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        if (request == null || request.getQuestion() == null || request.getQuestion().isBlank()) {
+            throw new IllegalArgumentException("Research question is required");
+        }
+        String userId = authContext.getCurrentUserId(httpRequest);
+        return aiResearchService.streamResearchQuestion(request, userId);
     }
 
     @PostMapping("/summarize")

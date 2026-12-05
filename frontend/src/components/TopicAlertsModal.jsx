@@ -4,6 +4,7 @@ import {
   subscribeAlert, 
   deleteAlert, 
   fetchAlertNotifications,
+  runAlertsNow,
   savePaperToWorkspace
 } from '../api/client';
 import { useToast } from './Toast';
@@ -33,7 +34,22 @@ export default function TopicAlertsModal({
   const [newQuery, setNewQuery] = useState('');
   const [newFreq, setNewFreq] = useState('WEEKLY');
   const [subscribing, setSubscribing] = useState(false);
+  const [runningCheck, setRunningCheck] = useState(false);
   const [savedPaperIds, setSavedPaperIds] = useState([]);
+
+  const handleRunChecksNow = async () => {
+    setRunningCheck(true);
+    try {
+      const res = await runAlertsNow();
+      await loadAlertsData();
+      toast.success(`Checked ${res.checkedAlerts || 0} alerts (${res.totalMatches || 0} matching papers found).`);
+      setActiveTab('notifications');
+    } catch (err) {
+      toast.error(err.message || 'Failed to run scheduled alert check.');
+    } finally {
+      setRunningCheck(false);
+    }
+  };
 
   const loadAlertsData = async () => {
     setLoading(true);
@@ -239,6 +255,16 @@ export default function TopicAlertsModal({
           >
             <span>Recent Literature Feed</span>
             <span className="tag tag-accent" style={{ fontSize: '10px', padding: '1px 5px' }}>{notifications.length}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleRunChecksNow}
+            disabled={runningCheck || alerts.length === 0}
+            style={{ marginLeft: 'auto', fontSize: '11.5px', padding: '4px 10px' }}
+          >
+            {runningCheck ? 'Checking...' : 'Check Alerts Now'}
           </button>
         </div>
 

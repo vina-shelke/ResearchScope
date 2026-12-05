@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { comparePapers, fetchPapers } from '../api/client';
+import { comparePapers, fetchPapers, exportComparisonFormat } from '../api/client';
 import { IconDownload, IconExternalLink, IconClose, IconSparkles, IconCompare } from './Icons';
 import { useToast } from './Toast';
 import MethodologyAnalyzerView from './MethodologyAnalyzerView';
@@ -73,6 +73,24 @@ export default function PaperComparisonView({
         console.error(err);
         toast.error('Failed to export CSV.');
       });
+  };
+
+  const handleExportFormat = async (format, ext, label) => {
+    if (!comparisonIds || comparisonIds.length === 0) return;
+    try {
+      const blob = await exportComparisonFormat(comparisonIds, format);
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = `paper-comparison.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast.success(`Comparison exported as ${label}.`);
+    } catch (err) {
+      console.error(err);
+      toast.error(`Failed to export ${label}.`);
+    }
   };
 
   // Generate structured literature review synthesis text
@@ -285,14 +303,23 @@ export default function PaperComparisonView({
                   {showSynthesis ? 'Hide Synthesis' : 'Synthesize Literature Review'}
                 </button>
                 <button className="btn btn-secondary btn-sm" onClick={handleExportCsv}>
-                  <IconDownload size={14} /> Export CSV
+                  <IconDownload size={14} /> CSV
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={() => handleExportFormat('bibtex', 'bib', 'BibTeX')}>
+                  <IconDownload size={14} /> BibTeX
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={() => handleExportFormat('ris', 'ris', 'RIS')}>
+                  <IconDownload size={14} /> RIS
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={() => handleExportFormat('markdown', 'md', 'Markdown')}>
+                  <IconDownload size={14} /> Markdown
                 </button>
                 <button 
                   className="btn btn-secondary btn-sm" 
                   onClick={() => setShowLatexModal(true)}
                   title="Generate LaTeX tabular code for Overleaf and scientific papers"
                 >
-                  Export LaTeX Table
+                  LaTeX Table
                 </button>
               </>
             )}

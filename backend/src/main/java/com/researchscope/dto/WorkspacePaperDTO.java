@@ -9,6 +9,8 @@ public class WorkspacePaperDTO {
     private String collectionName;
     private String projectId;
     private String readingStatus;
+    private String screeningStatus;
+    private String exclusionReason;
     private String tags;
     private String notes;
     private LocalDateTime savedAt;
@@ -46,6 +48,12 @@ public class WorkspacePaperDTO {
 
     public String getReadingStatus() { return readingStatus; }
     public void setReadingStatus(String readingStatus) { this.readingStatus = readingStatus; }
+
+    public String getScreeningStatus() { return screeningStatus; }
+    public void setScreeningStatus(String screeningStatus) { this.screeningStatus = screeningStatus; }
+
+    public String getExclusionReason() { return exclusionReason; }
+    public void setExclusionReason(String exclusionReason) { this.exclusionReason = exclusionReason; }
 
     public String getTags() { return tags; }
     public void setTags(String tags) { this.tags = tags; }

@@ -15,7 +15,10 @@ import {
   fetchUserLiteratureReviews,
   fetchUserTeams,
   getWorkspaceBibTeXUrl,
-  getWorkspaceCsvUrl
+  getWorkspaceRisUrl,
+  getWorkspaceCsvUrl,
+  getWorkspaceMarkdownUrl,
+  getWorkspaceLatexUrl
 } from '../api/client';
 import { useToast } from './Toast';
 
@@ -33,6 +36,8 @@ import ResearchCollaborationView from './ResearchCollaborationView';
 import WorkspacePaperSearchModal from './workspace/WorkspacePaperSearchModal';
 import WorkspaceGapModal from './workspace/WorkspaceGapModal';
 import SynthesisMatrixView from './workspace/SynthesisMatrixView';
+import PrismaScreeningPanel from './workspace/PrismaScreeningPanel';
+import BibImportModal from './workspace/BibImportModal';
 
 export default function WorkspaceView({
   onSelectPaper,
@@ -56,6 +61,7 @@ export default function WorkspaceView({
   const [showNewProjectForm, setShowNewProjectForm] = useState(false);
   const [showPaperSearchModal, setShowPaperSearchModal] = useState(false);
   const [showGapModal, setShowGapModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
 
   const loadData = () => {
     setLoading(true);
@@ -86,6 +92,18 @@ export default function WorkspaceView({
   useEffect(() => {
     loadData();
   }, []);
+
+  // PRISMA Screening update handler
+  const handleUpdateScreening = async (paperId, { screeningStatus, exclusionReason }) => {
+    try {
+      await updatePaperReadingStatus(paperId, { screeningStatus, exclusionReason });
+      setPapers(prev => prev.map(p => p.paperId === paperId ? { ...p, screeningStatus, exclusionReason } : p));
+      toast.success(`PRISMA status updated to ${screeningStatus}.`);
+    } catch (err) {
+      console.error('Failed to update PRISMA status:', err);
+      toast.error('Failed to update PRISMA screening status.');
+    }
+  };
 
   // Paper status change handler
   const handleStatusChange = async (paperId, newStatus) => {
@@ -208,6 +226,7 @@ export default function WorkspaceView({
 
   const tabs = [
     { id: 'reading', label: 'Reading Tracker', count: papers.length },
+    { id: 'prisma', label: 'PRISMA Screening', count: papers.filter(p => p.screeningStatus && p.screeningStatus !== 'UNSCREENED').length },
     { id: 'matrix', label: 'Synthesis Matrix', count: papers.length },
     { id: 'reviews', label: 'Literature Reviews', count: reviews.length },
     { id: 'teams', label: 'Research Teams', count: teams.length },
@@ -229,8 +248,12 @@ export default function WorkspaceView({
         activeTab={activeWorkspaceTab}
         onSelectTab={setActiveWorkspaceTab}
         onOpenAuthModal={onOpenAuthModal}
+        onOpenImportModal={() => setShowImportModal(true)}
         bibtexUrl={getWorkspaceBibTeXUrl()}
+        risUrl={getWorkspaceRisUrl()}
         csvUrl={getWorkspaceCsvUrl()}
+        markdownUrl={getWorkspaceMarkdownUrl()}
+        latexUrl={getWorkspaceLatexUrl()}
       />
 
       {/* 2. Persistent Quick Actions Bar (Never hidden, keeps all shortcuts accessible) */}
@@ -247,11 +270,10 @@ export default function WorkspaceView({
       {/* 3. Sub-Navigation Tabs */}
       <div style={{
         display: 'flex',
+        flexWrap: 'wrap',
         gap: '4px',
         borderBottom: '2px solid var(--border-color)',
-        marginBottom: '24px',
-        overflowX: 'auto',
-        scrollbarWidth: 'none'
+        marginBottom: '24px'
       }}>
         {tabs.map(t => {
           const isActive = activeWorkspaceTab === t.id;
@@ -262,9 +284,9 @@ export default function WorkspaceView({
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '8px',
-                padding: '12px 18px',
-                fontSize: '13.5px',
+                gap: '6px',
+                padding: '10px 14px',
+                fontSize: '13px',
                 fontWeight: isActive ? 700 : 500,
                 color: isActive ? 'var(--text-main)' : 'var(--text-muted)',
                 border: 'none',
@@ -313,6 +335,16 @@ export default function WorkspaceView({
                 onOpenCite={onOpenCite}
               />
             )
+          )}
+
+          {/* Tab 1.1: PRISMA 2020 Systematic Review Screening */}
+          {activeWorkspaceTab === 'prisma' && (
+            <PrismaScreeningPanel
+              papers={papers}
+              onUpdateScreening={handleUpdateScreening}
+              onSelectPaper={onSelectPaper}
+              markdownUrl={getWorkspaceMarkdownUrl()}
+            />
           )}
 
           {/* Tab 1.2: Literature Review Synthesis Matrix */}
@@ -402,6 +434,16 @@ export default function WorkspaceView({
         }}
         onOpenFullGaps={() => {
           if (setActiveTab) setActiveTab('gaps');
+        }}
+      />
+
+      {/* In-Workspace BibTeX / RIS Reference Importer */}
+      <BibImportModal
+        isOpen={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        projects={projects}
+        onImported={() => {
+          loadData();
         }}
       />
     </div>

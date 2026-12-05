@@ -104,18 +104,23 @@ public class WorkspaceService {
         Map<String, PaperDTO> dtoMap = paperService.toPaperDTOs(papers).stream()
                 .collect(Collectors.toMap(PaperDTO::getId, p -> p, (a, b) -> a));
 
-        return list.stream().map(sp -> new WorkspacePaperDTO(
-                sp.getId(),
-                sp.getUserId(),
-                sp.getPaperId(),
-                sp.getCollectionName(),
-                sp.getProjectId(),
-                sp.getReadingStatus(),
-                sp.getTags(),
-                sp.getNotes(),
-                sp.getSavedAt(),
-                dtoMap.get(sp.getPaperId())
-        )).filter(sp -> sp.getPaper() != null).toList();
+        return list.stream().map(sp -> {
+            WorkspacePaperDTO wp = new WorkspacePaperDTO(
+                    sp.getId(),
+                    sp.getUserId(),
+                    sp.getPaperId(),
+                    sp.getCollectionName(),
+                    sp.getProjectId(),
+                    sp.getReadingStatus(),
+                    sp.getTags(),
+                    sp.getNotes(),
+                    sp.getSavedAt(),
+                    dtoMap.get(sp.getPaperId())
+            );
+            wp.setScreeningStatus(sp.getScreeningStatus() != null ? sp.getScreeningStatus() : "UNSCREENED");
+            wp.setExclusionReason(sp.getExclusionReason());
+            return wp;
+        }).filter(sp -> sp.getPaper() != null).toList();
     }
 
     @Transactional
@@ -142,6 +147,16 @@ public class WorkspaceService {
             if (request.getReadingStatus() != null && !request.getReadingStatus().isBlank()) {
                 saved.setReadingStatus(request.getReadingStatus().toUpperCase().trim());
             }
+            if (request.getScreeningStatus() != null && !request.getScreeningStatus().isBlank()) {
+                String normScreen = request.getScreeningStatus().toUpperCase().trim();
+                saved.setScreeningStatus(normScreen);
+                if (!"EXCLUDED".equals(normScreen) && request.getExclusionReason() == null) {
+                    saved.setExclusionReason(null);
+                }
+            }
+            if (request.getExclusionReason() != null) {
+                saved.setExclusionReason(request.getExclusionReason().isBlank() ? null : request.getExclusionReason().trim());
+            }
             if (request.getTags() != null) {
                 saved.setTags(request.getTags());
             }
@@ -153,7 +168,7 @@ public class WorkspaceService {
         SavedPaper persisted = savedPaperRepository.save(saved);
         PaperDTO paperDTO = paperRepository.findById(paperId).map(paperService::toPaperDTO).orElse(null);
 
-        return new WorkspacePaperDTO(
+        WorkspacePaperDTO out = new WorkspacePaperDTO(
                 persisted.getId(),
                 persisted.getUserId(),
                 persisted.getPaperId(),
@@ -165,6 +180,9 @@ public class WorkspaceService {
                 persisted.getSavedAt(),
                 paperDTO
         );
+        out.setScreeningStatus(persisted.getScreeningStatus() != null ? persisted.getScreeningStatus() : "UNSCREENED");
+        out.setExclusionReason(persisted.getExclusionReason());
+        return out;
     }
 
     @Transactional
@@ -269,6 +287,34 @@ public class WorkspaceService {
         existing.ifPresent(gapAnalysisRepository::delete);
     }
 
+    // --- PRISMA 2020 Systematic Review Summary ---
+    public Map<String, Object> getPrismaSummary(String userId, String projectId) {
+        List<WorkspacePaperDTO> papers = getWorkspacePapers(userId, null, projectId, null);
+        long identified = papers.size();
+        long unscreened = papers.stream().filter(p -> p.getScreeningStatus() == null || "UNSCREENED".equalsIgnoreCase(p.getScreeningStatus())).count();
+        long included = papers.stream().filter(p -> "INCLUDED".equalsIgnoreCase(p.getScreeningStatus())).count();
+        long excluded = papers.stream().filter(p -> "EXCLUDED".equalsIgnoreCase(p.getScreeningStatus())).count();
+        long maybe = papers.stream().filter(p -> "MAYBE".equalsIgnoreCase(p.getScreeningStatus())).count();
+        long screened = identified - unscreened;
+
+        Map<String, Long> exclusionReasons = papers.stream()
+                .filter(p -> "EXCLUDED".equalsIgnoreCase(p.getScreeningStatus()))
+                .collect(Collectors.groupingBy(
+                        p -> (p.getExclusionReason() != null && !p.getExclusionReason().isBlank()) ? p.getExclusionReason() : "Unspecified reason",
+                        Collectors.counting()
+                ));
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("identified", identified);
+        result.put("screened", screened);
+        result.put("unscreened", unscreened);
+        result.put("included", included);
+        result.put("excluded", excluded);
+        result.put("maybe", maybe);
+        result.put("exclusionReasons", exclusionReasons);
+        return result;
+    }
+
     // --- Exports ---
     public String exportBibTeX(String userId, String collection, String projectId) {
         List<WorkspacePaperDTO> list = getWorkspacePapers(userId, collection, projectId, null);
@@ -281,10 +327,33 @@ public class WorkspaceService {
         return sb.toString();
     }
 
+    public String exportRis(String userId, String collection, String projectId) {
+        List<WorkspacePaperDTO> list = getWorkspacePapers(userId, collection, projectId, null);
+        StringBuilder sb = new StringBuilder();
+        for (WorkspacePaperDTO wp : list) {
+            if (wp.getPaper() != null) {
+                sb.append(paperService.generateRis(wp.getPaper())).append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
     public String exportCsv(String userId, String collection, String projectId) {
         List<WorkspacePaperDTO> list = getWorkspacePapers(userId, collection, projectId, null);
         List<PaperDTO> papers = list.stream().map(WorkspacePaperDTO::getPaper).toList();
         return paperService.generateCsv(papers);
+    }
+
+    public String exportMarkdown(String userId, String collection, String projectId) {
+        List<WorkspacePaperDTO> list = getWorkspacePapers(userId, collection, projectId, null);
+        List<PaperDTO> papers = list.stream().map(WorkspacePaperDTO::getPaper).toList();
+        return paperService.generateMarkdownTable(papers, "Workspace Literature Export");
+    }
+
+    public String exportLatex(String userId, String collection, String projectId) {
+        List<WorkspacePaperDTO> list = getWorkspacePapers(userId, collection, projectId, null);
+        List<PaperDTO> papers = list.stream().map(WorkspacePaperDTO::getPaper).toList();
+        return paperService.generateLatexDocument(papers, "ResearchScope Workspace Literature Review");
     }
 
     private List<String> parsePaperIds(String json) {

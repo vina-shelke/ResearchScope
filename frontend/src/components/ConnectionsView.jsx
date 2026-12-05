@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { fetchResearchGraph, fetchResearchGraphFiltered, fetchGraphExpanded } from '../api/client';
+import { fetchResearchGraph, fetchResearchGraphFiltered, fetchGraphExpanded, expandPaperCitations } from '../api/client';
 import { IconInfo, IconSearch } from './Icons';
 
 // Viewport layout dimensions: Clean academic diagram coordinate space
@@ -21,7 +21,9 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
     HAS_TOPIC: true,
     AFFILIATED_WITH: true,
     CITES: true,
-    SIMILAR_TOPIC: true
+    SIMILAR_TOPIC: true,
+    BIBLIOGRAPHIC_COUPLING: true,
+    CO_CITED: true
   });
   const [nodeLimit, setNodeLimit] = useState(12);
   const [searchQuery, setSearchQuery] = useState('');
@@ -359,6 +361,34 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
     }
   };
 
+  const handleExpandCitations = async (node) => {
+    if (!node || expanding || node.type !== 'Paper') return;
+    setExpanding(true);
+    setExpansionNotice(`Discovering citation & bibliographic coupling links for "${node.label}"...`);
+    try {
+      const cleanId = node.id.replace('paper_', '');
+      const res = await expandPaperCitations(cleanId);
+      const result = res?.graph;
+      if (result && result.nodes) {
+        setGraphData(prev => {
+          const existingNodeIds = new Set(prev.nodes.map(n => n.id));
+          const newNodes = result.nodes.filter(n => !existingNodeIds.has(n.id));
+          const existingLinkKeys = new Set(prev.links.map(l => `${l.source}->${l.target}:${l.relationship || l.type}`));
+          const newLinks = result.links.filter(l => !existingLinkKeys.has(`${l.source}->${l.target}:${l.relationship || l.type}`));
+          return { nodes: [...prev.nodes, ...newNodes], links: [...prev.links, ...newLinks] };
+        });
+      }
+      setExpansionNotice(`Expanded citations (${res?.newLinksDiscovered || 0} new citation edges discovered).`);
+      setTimeout(() => setExpansionNotice(''), 3500);
+    } catch (err) {
+      console.error('Citation expansion failed:', err);
+      setExpansionNotice('Failed to expand citation edges.');
+      setTimeout(() => setExpansionNotice(''), 3000);
+    } finally {
+      setExpanding(false);
+    }
+  };
+
   // Color mappings (Sober, Academic, Skeuomorphic)
   const getNodeColor = (type) => {
     switch (type) {
@@ -377,6 +407,8 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
       case 'AFFILIATED_WITH': return '#0ea5e9';
       case 'CITES': return '#3b82f6';
       case 'SIMILAR_TOPIC': return '#94a3b8';
+      case 'BIBLIOGRAPHIC_COUPLING': return '#06b6d4';
+      case 'CO_CITED': return '#6366f1';
       default: return '#64748b';
     }
   };
@@ -907,10 +939,12 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
               </span>
               {[
                 { key: 'WROTE', label: 'Co-authorship (WROTE)', color: '#10b981' },
-                { key: 'AFFILIATED_WITH', label: 'Affiliations (AFFILIATED_WITH)', color: '#f59e0b' },
+                { key: 'AFFILIATED_WITH', label: 'Affiliations (AFFILIATED_WITH)', color: '#0ea5e9' },
                 { key: 'HAS_TOPIC', label: 'Topic Taxonomy (HAS_TOPIC)', color: '#8b5cf6' },
                 { key: 'CITES', label: 'Citations (CITES)', color: '#3b82f6' },
                 { key: 'SIMILAR_TOPIC', label: 'Topic Similarity (SIMILAR_TOPIC)', color: '#94a3b8' },
+                { key: 'BIBLIOGRAPHIC_COUPLING', label: 'Bib Coupling', color: '#06b6d4' },
+                { key: 'CO_CITED', label: 'Co-Cited', color: '#6366f1' },
               ].map(rel => (
                 <label 
                   key={rel.key} 
@@ -1402,6 +1436,14 @@ export default function ConnectionsView({ onSelectPaper, onAddToCompare, onOpenC
 
               {selectedNode.type === 'Paper' && (
                 <>
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleExpandCitations(selectedNode)}
+                    disabled={expanding}
+                    title="Discover citation and bibliographic coupling links for this paper"
+                  >
+                    Expand Citations
+                  </button>
                   {onOpenCite && (
                     <button 
                       className="btn btn-secondary btn-sm"

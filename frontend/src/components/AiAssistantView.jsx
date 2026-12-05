@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   askAiAssistant, 
+  askAiAssistantStream,
   fetchAiSuggestedPrompts, 
   fetchWorkspaceProjects,
   fetchWorkspacePapers 
@@ -46,6 +47,7 @@ export default function AiAssistantView({
   const [workspacePapersList, setWorkspacePapersList] = useState([]);
 
   const messagesEndRef = useRef(null);
+  const streamAbortRef = useRef(null);
 
   useEffect(() => {
     fetchAiSuggestedPrompts()
@@ -97,39 +99,98 @@ export default function AiAssistantView({
     setLoading(true);
     setTimeout(scrollToBottom, 50);
 
-    try {
-      const payload = {
+    const streamMsgId = `stream_${Date.now()}`;
+    const placeholderMsg = {
+      id: streamMsgId,
+      role: 'assistant',
+      streaming: true,
+      data: {
         question: effectiveQ,
+        answer: '',
         explanationLevel,
-        queryMode: mode,
-        scope,
-        paperId: scope === 'PAPER' ? selectedPaperId : undefined,
-        paperIds: scope === 'PAPERS_SET' ? selectedPaperIds : undefined,
-        projectId: scope === 'PROJECT' ? selectedProjectId : undefined,
-        summaryType: mode === 'SUMMARIZE' ? summaryType : undefined,
-        maxSources: 6
-      };
+        synthesisMethod: 'Streaming Grounded Synthesis...',
+        citedPapers: [],
+        evidenceList: [],
+        structuredClaims: [],
+        suggestedQuestions: []
+      },
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+    setMessages(prev => [...prev, placeholderMsg]);
 
-      const result = await askAiAssistant(payload);
+    const payload = {
+      question: effectiveQ,
+      explanationLevel,
+      queryMode: mode,
+      scope,
+      paperId: scope === 'PAPER' ? selectedPaperId : undefined,
+      paperIds: scope === 'PAPERS_SET' ? selectedPaperIds : undefined,
+      projectId: scope === 'PROJECT' ? selectedProjectId : undefined,
+      summaryType: mode === 'SUMMARIZE' ? summaryType : undefined,
+      maxSources: 6
+    };
 
-      const aiMessage = {
-        role: 'assistant',
-        data: result,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      };
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
 
-      setMessages(prev => [...prev, aiMessage]);
+    try {
+      let receivedFinal = false;
+      await askAiAssistantStream(payload, {
+        signal: controller.signal,
+        onMetadata: (meta) => {
+          setMessages(prev => prev.map(m => m.id === streamMsgId ? {
+            ...m,
+            data: { ...m.data, ...meta }
+          } : m));
+        },
+        onToken: (delta) => {
+          setMessages(prev => prev.map(m => m.id === streamMsgId ? {
+            ...m,
+            data: { ...m.data, answer: (m.data.answer || '') + delta }
+          } : m));
+        },
+        onDone: (finalData) => {
+          receivedFinal = true;
+          setMessages(prev => prev.map(m => m.id === streamMsgId ? {
+            ...m,
+            streaming: false,
+            data: finalData
+          } : m));
+        }
+      });
+
+      if (!receivedFinal) {
+        setMessages(prev => prev.map(m => m.id === streamMsgId ? { ...m, streaming: false } : m));
+      }
       setTimeout(scrollToBottom, 50);
     } catch (err) {
-      console.error('AI Assistant Query Failed:', err);
-      toast.error('Failed to get answer from research assistant. Please try again.');
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        error: true,
-        text: 'An error occurred while connecting to the research intelligence service. Please verify your connection.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      }]);
+      if (err?.name === 'AbortError') {
+        setMessages(prev => prev.map(m => m.id === streamMsgId ? {
+          ...m,
+          streaming: false,
+          data: { ...m.data, synthesisMethod: (m.data.synthesisMethod || 'Synthesis') + ' (Stopped)' }
+        } : m));
+      } else {
+        try {
+          const result = await askAiAssistant(payload);
+          setMessages(prev => prev.map(m => m.id === streamMsgId ? {
+            ...m,
+            streaming: false,
+            data: result
+          } : m));
+        } catch (fallbackErr) {
+          console.error('AI Assistant Query Failed:', fallbackErr);
+          toast.error('Failed to get answer from research assistant. Please try again.');
+          setMessages(prev => prev.map(m => m.id === streamMsgId ? {
+            role: 'assistant',
+            error: true,
+            text: 'An error occurred while connecting to the research intelligence service. Please verify your connection.',
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          } : m));
+        }
+      }
     } finally {
+      streamAbortRef.current = null;
       setLoading(false);
       setTimeout(scrollToBottom, 100);
     }
@@ -524,6 +585,16 @@ export default function AiAssistantView({
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {msg.streaming && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      style={{ fontSize: '11px', padding: '4px 10px', color: 'var(--danger)' }}
+                      onClick={() => streamAbortRef.current?.abort()}
+                    >
+                      Stop Streaming
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
@@ -542,7 +613,7 @@ export default function AiAssistantView({
                 <div style={{
                   padding: '10px 14px',
                   backgroundColor: 'var(--bg-main)',
-                  borderLeft: '3px solid #f59e0b',
+                  borderLeft: '3px solid var(--accent)',
                   borderRadius: 'var(--radius-xs)',
                   fontSize: '12px',
                   color: 'var(--text-muted)',

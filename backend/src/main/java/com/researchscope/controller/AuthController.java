@@ -7,8 +7,10 @@ import com.researchscope.dto.RegisterRequest;
 import com.researchscope.dto.UserDTO;
 import com.researchscope.entity.User;
 import com.researchscope.repository.UserRepository;
+import com.researchscope.security.JwtTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Optional;
@@ -20,10 +22,19 @@ public class AuthController {
 
     private final UserRepository userRepository;
     private final AuthContext authContext;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtTokenService jwtTokenService;
 
-    public AuthController(UserRepository userRepository, AuthContext authContext) {
+    public AuthController(
+            UserRepository userRepository,
+            AuthContext authContext,
+            PasswordEncoder passwordEncoder,
+            JwtTokenService jwtTokenService
+    ) {
         this.userRepository = userRepository;
         this.authContext = authContext;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtTokenService = jwtTokenService;
     }
 
     private UserDTO toDTO(User u) {
@@ -51,27 +62,24 @@ public class AuthController {
         }
 
         String cleanIdentifier = identifier.trim();
+        String rawPassword = request.getPassword() != null ? request.getPassword() : "";
 
-        // 1. Try finding by email
         Optional<User> userOpt = userRepository.findByEmail(cleanIdentifier.toLowerCase());
-
-        // 2. If not found by email, try finding by phone number
         if (userOpt.isEmpty()) {
             userOpt = userRepository.findByPhoneNumber(cleanIdentifier);
         }
 
-        // 3. Fallback for demo credentials
         if (userOpt.isEmpty()) {
-            if (cleanIdentifier.equalsIgnoreCase("researcher@researchscope.edu") || 
-                cleanIdentifier.equalsIgnoreCase("demo") || 
-                cleanIdentifier.equalsIgnoreCase("demo@researchscope.com")) {
+            if (cleanIdentifier.equalsIgnoreCase("researcher@researchscope.edu")
+                    || cleanIdentifier.equalsIgnoreCase("demo")
+                    || cleanIdentifier.equalsIgnoreCase("demo@researchscope.com")) {
                 User demo = userRepository.findById(AuthContext.DEFAULT_USER_ID).orElseGet(() -> {
                     User u = new User(
-                            AuthContext.DEFAULT_USER_ID, 
-                            "researcher@researchscope.edu", 
+                            AuthContext.DEFAULT_USER_ID,
+                            "researcher@researchscope.edu",
                             "+1 (555) 019-2831",
-                            "Dr. Elena Vance", 
-                            "demo_hash", 
+                            "Dr. Elena Vance",
+                            passwordEncoder.encode("demo"),
                             "RESEARCHER",
                             "Lead Research Scientist",
                             "Stanford University",
@@ -79,13 +87,45 @@ public class AuthController {
                     );
                     return userRepository.save(u);
                 });
-                return ResponseEntity.ok(new AuthResponse(demo.getId(), toDTO(demo)));
+                if (!verifyAndUpgradePassword(demo, rawPassword)) {
+                    return ResponseEntity.status(401).body("Invalid credentials for demo researcher account.");
+                }
+                return ResponseEntity.ok(new AuthResponse(jwtTokenService.generateToken(demo), toDTO(demo)));
             }
             return ResponseEntity.status(401).body("Invalid credentials. No account found for '" + cleanIdentifier + "'.");
         }
 
         User user = userOpt.get();
-        return ResponseEntity.ok(new AuthResponse(user.getId(), toDTO(user)));
+        if (!verifyAndUpgradePassword(user, rawPassword)) {
+            return ResponseEntity.status(401).body("Invalid email/mobile or password.");
+        }
+
+        String jwt = jwtTokenService.generateToken(user);
+        return ResponseEntity.ok(new AuthResponse(jwt, toDTO(user)));
+    }
+
+    private boolean verifyAndUpgradePassword(User user, String rawPassword) {
+        String storedHash = user.getPasswordHash();
+        if (storedHash != null && storedHash.startsWith("$2")) {
+            return !rawPassword.isBlank() && passwordEncoder.matches(rawPassword, storedHash);
+        }
+        // Upgrade legacy seeded demo hash cleanly on first valid demo login
+        if (AuthContext.DEFAULT_USER_ID.equals(user.getId())
+                && ("demo".equals(rawPassword) || rawPassword.isBlank())) {
+            user.setPasswordHash(passwordEncoder.encode("demo"));
+            userRepository.save(user);
+            return true;
+        }
+        // Upgrade legacy mock hash if matches legacy format
+        if (storedHash != null && storedHash.startsWith("hashed_") && !rawPassword.isBlank()) {
+            String legacy = "hashed_" + rawPassword.hashCode();
+            if (storedHash.equals(legacy)) {
+                user.setPasswordHash(passwordEncoder.encode(rawPassword));
+                userRepository.save(user);
+                return true;
+            }
+        }
+        return false;
     }
 
     @PostMapping("/register")
@@ -101,17 +141,19 @@ public class AuthController {
             return ResponseEntity.badRequest().body("Either email address or mobile number is required");
         }
 
-        // Check if email already exists
+        String rawPassword = request.getPassword() != null ? request.getPassword() : "";
+        if (rawPassword.length() < 6) {
+            return ResponseEntity.badRequest().body("Password must be at least 6 characters long");
+        }
+
         if (!email.isBlank() && userRepository.existsByEmail(email)) {
             return ResponseEntity.badRequest().body("An account with email '" + email + "' already exists. Please log in.");
         }
 
-        // Check if phone number already exists
         if (!phone.isBlank() && userRepository.existsByPhoneNumber(phone)) {
             return ResponseEntity.badRequest().body("An account with mobile number '" + phone + "' already exists. Please log in.");
         }
 
-        // If email is empty, generate an internal email identifier from phone
         String finalEmail = !email.isBlank() ? email : ("phone_" + phone.replaceAll("[^0-9]", "") + "@user.researchscope.edu");
         String username = (request.getUsername() != null && !request.getUsername().isBlank())
                 ? request.getUsername().trim()
@@ -135,7 +177,7 @@ public class AuthController {
                 finalEmail,
                 !phone.isBlank() ? phone : null,
                 username,
-                "hashed_" + (request.getPassword() != null ? request.getPassword().hashCode() : "default"),
+                passwordEncoder.encode(rawPassword),
                 "RESEARCHER",
                 profession,
                 institution,
@@ -143,7 +185,8 @@ public class AuthController {
         );
 
         User saved = userRepository.save(user);
-        return ResponseEntity.ok(new AuthResponse(saved.getId(), toDTO(saved)));
+        String jwt = jwtTokenService.generateToken(saved);
+        return ResponseEntity.ok(new AuthResponse(jwt, toDTO(saved)));
     }
 
     @GetMapping("/me")
@@ -154,11 +197,11 @@ public class AuthController {
                 .orElseGet(() -> {
                     User demo = userRepository.findById(AuthContext.DEFAULT_USER_ID).orElseGet(() -> {
                         User u = new User(
-                                AuthContext.DEFAULT_USER_ID, 
-                                "researcher@researchscope.edu", 
+                                AuthContext.DEFAULT_USER_ID,
+                                "researcher@researchscope.edu",
                                 "+1 (555) 019-2831",
-                                "Dr. Elena Vance", 
-                                "demo_hash", 
+                                "Dr. Elena Vance",
+                                passwordEncoder.encode("demo"),
                                 "RESEARCHER",
                                 "Lead Research Scientist",
                                 "Stanford University",

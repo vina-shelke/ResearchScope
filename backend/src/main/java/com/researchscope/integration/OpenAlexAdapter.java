@@ -86,6 +86,9 @@ public class OpenAlexAdapter {
                     if (sourceMap.containsKey("display_name")) {
                         paper.setVenue((String) sourceMap.get("display_name"));
                     }
+                    if (sourceMap.containsKey("issn_l") && sourceMap.get("issn_l") != null) {
+                        paper.setIssn(String.valueOf(sourceMap.get("issn_l")));
+                    }
                     if (sourceMap.containsKey("host_organization_name")) {
                         paper.setPublisher((String) sourceMap.get("host_organization_name"));
                     }

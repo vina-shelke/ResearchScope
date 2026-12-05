@@ -18,6 +18,15 @@ public interface PaperRepository extends JpaRepository<Paper, String> {
 
     List<Paper> findByTitleIgnoreCase(String title);
 
+    Optional<Paper> findFirstByIssn(String issn);
+
+    @Query(
+        value = "SELECT * FROM papers WHERE MATCH(title, abstract_text) AGAINST(:query IN NATURAL LANGUAGE MODE)",
+        countQuery = "SELECT COUNT(*) FROM papers WHERE MATCH(title, abstract_text) AGAINST(:query IN NATURAL LANGUAGE MODE)",
+        nativeQuery = true
+    )
+    Page<Paper> fullTextSearch(@Param("query") String query, Pageable pageable);
+
     @Query("""
         SELECT p FROM Paper p
         WHERE (:query IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', :query, '%')) OR LOWER(p.abstractText) LIKE LOWER(CONCAT('%', :query, '%')) OR LOWER(p.doi) LIKE LOWER(CONCAT('%', :query, '%')))

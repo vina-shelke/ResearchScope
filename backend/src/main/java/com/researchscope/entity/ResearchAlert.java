@@ -26,6 +26,12 @@ public class ResearchAlert {
     @Column(name = "last_notified_at")
     private LocalDateTime lastNotifiedAt;
 
+    @Column(name = "last_checked_count")
+    private Integer lastCheckedCount = 0;
+
+    @Column(name = "last_matched_papers_json", columnDefinition = "TEXT")
+    private String lastMatchedPapersJson;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -85,6 +91,22 @@ public class ResearchAlert {
 
     public void setLastNotifiedAt(LocalDateTime lastNotifiedAt) {
         this.lastNotifiedAt = lastNotifiedAt;
+    }
+
+    public Integer getLastCheckedCount() {
+        return lastCheckedCount;
+    }
+
+    public void setLastCheckedCount(Integer lastCheckedCount) {
+        this.lastCheckedCount = lastCheckedCount;
+    }
+
+    public String getLastMatchedPapersJson() {
+        return lastMatchedPapersJson;
+    }
+
+    public void setLastMatchedPapersJson(String lastMatchedPapersJson) {
+        this.lastMatchedPapersJson = lastMatchedPapersJson;
     }
 
     public LocalDateTime getCreatedAt() {

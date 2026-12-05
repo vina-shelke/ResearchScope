@@ -11,6 +11,8 @@ public class PaperDTO {
     private String publicationDate;
     private String doi;
     private String venue;
+    private String issn;
+    private String normalizedVenue;
     private Integer citationCount = 0;
     private String source;
     private String sourceId;
@@ -21,6 +23,7 @@ public class PaperDTO {
     private String paperType;
     private String publisher;
     private Boolean isRetracted = false;
+    private Double score;
 
     private Boolean isSaved = false;
     private String savedCollection;
@@ -57,6 +60,12 @@ public class PaperDTO {
     public String getVenue() { return venue; }
     public void setVenue(String venue) { this.venue = venue; }
 
+    public String getIssn() { return issn; }
+    public void setIssn(String issn) { this.issn = issn; }
+
+    public String getNormalizedVenue() { return normalizedVenue; }
+    public void setNormalizedVenue(String normalizedVenue) { this.normalizedVenue = normalizedVenue; }
+
     public Integer getCitationCount() { return citationCount; }
     public void setCitationCount(Integer citationCount) { this.citationCount = citationCount; }
 
@@ -83,6 +92,9 @@ public class PaperDTO {
 
     public Boolean getIsRetracted() { return isRetracted; }
     public void setIsRetracted(Boolean isRetracted) { this.isRetracted = isRetracted; }
+
+    public Double getScore() { return score; }
+    public void setScore(Double score) { this.score = score; }
 
     public Boolean getIsSaved() { return isSaved; }
     public void setIsSaved(Boolean isSaved) { this.isSaved = isSaved; }

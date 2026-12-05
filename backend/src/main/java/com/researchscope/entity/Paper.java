@@ -32,6 +32,12 @@ public class Paper {
     @Column(length = 255)
     private String venue;
 
+    @Column(length = 50)
+    private String issn;
+
+    @Column(name = "normalized_venue", length = 255)
+    private String normalizedVenue;
+
     @Column(name = "citation_count")
     private Integer citationCount = 0;
 
@@ -96,6 +102,12 @@ public class Paper {
 
     public String getVenue() { return venue; }
     public void setVenue(String venue) { this.venue = venue; }
+
+    public String getIssn() { return issn; }
+    public void setIssn(String issn) { this.issn = issn; }
+
+    public String getNormalizedVenue() { return normalizedVenue; }
+    public void setNormalizedVenue(String normalizedVenue) { this.normalizedVenue = normalizedVenue; }
 
     public Integer getCitationCount() { return citationCount; }
     public void setCitationCount(Integer citationCount) { this.citationCount = citationCount; }

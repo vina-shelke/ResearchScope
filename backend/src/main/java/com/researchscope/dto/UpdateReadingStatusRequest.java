@@ -2,6 +2,8 @@ package com.researchscope.dto;
 
 public class UpdateReadingStatusRequest {
     private String readingStatus;
+    private String screeningStatus;
+    private String exclusionReason;
     private String collectionName;
     private String projectId;
     private String tags;
@@ -19,6 +21,12 @@ public class UpdateReadingStatusRequest {
 
     public String getReadingStatus() { return readingStatus; }
     public void setReadingStatus(String readingStatus) { this.readingStatus = readingStatus; }
+
+    public String getScreeningStatus() { return screeningStatus; }
+    public void setScreeningStatus(String screeningStatus) { this.screeningStatus = screeningStatus; }
+
+    public String getExclusionReason() { return exclusionReason; }
+    public void setExclusionReason(String exclusionReason) { this.exclusionReason = exclusionReason; }
 
     public String getCollectionName() { return collectionName; }
     public void setCollectionName(String collectionName) { this.collectionName = collectionName; }

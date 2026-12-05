@@ -4,8 +4,10 @@ import com.researchscope.config.AuthContext;
 import com.researchscope.dto.CreateAlertRequest;
 import com.researchscope.dto.RecommendationItemDTO;
 import com.researchscope.entity.ResearchAlert;
+import com.researchscope.service.ScheduledAlertService;
 import com.researchscope.service.SmartRecommendationService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,10 +20,15 @@ public class AlertController {
 
     private final SmartRecommendationService recommendationService;
     private final AuthContext authContext;
+    private final ObjectProvider<ScheduledAlertService> scheduledAlertServiceProvider;
 
-    public AlertController(SmartRecommendationService recommendationService, AuthContext authContext) {
+    public AlertController(
+            SmartRecommendationService recommendationService,
+            AuthContext authContext,
+            ObjectProvider<ScheduledAlertService> scheduledAlertServiceProvider) {
         this.recommendationService = recommendationService;
         this.authContext = authContext;
+        this.scheduledAlertServiceProvider = scheduledAlertServiceProvider;
     }
 
     @GetMapping("/recommendations/personalized")
@@ -63,5 +70,15 @@ public class AlertController {
         String userId = authContext.getCurrentUserId(request);
         List<Map<String, Object>> notifs = recommendationService.getAlertNotifications(userId);
         return ResponseEntity.ok(notifs);
+    }
+
+    @PostMapping("/alerts/run")
+    public ResponseEntity<Map<String, Object>> runAlertsNow(HttpServletRequest request) {
+        String userId = authContext.getCurrentUserId(request);
+        ScheduledAlertService scheduler = scheduledAlertServiceProvider.getIfAvailable();
+        if (scheduler == null) {
+            return ResponseEntity.ok(Map.of("checkedAlerts", 0, "message", "Alert scheduler is disabled in this environment"));
+        }
+        return ResponseEntity.ok(scheduler.runAlertsForUserNow(userId));
     }
 }

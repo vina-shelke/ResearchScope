@@ -16,6 +16,9 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.util.concurrent.CompletableFuture;
 
 import java.util.*;
 import java.util.regex.Matcher;
@@ -209,9 +212,19 @@ public class AiResearchService {
             effectiveSearch = question.trim();
         }
 
-        Page<Paper> results = paperRepository.searchPapersExtended(
-                effectiveSearch, null, null, null, null, null, null, null, PageRequest.of(0, limit)
-        );
+        Page<Paper> results = null;
+        try {
+            Page<Paper> ft = paperRepository.fullTextSearch(effectiveSearch, PageRequest.of(0, limit));
+            if (ft != null && !ft.isEmpty()) {
+                results = ft;
+            }
+        } catch (Exception ignored) {}
+
+        if (results == null || results.isEmpty()) {
+            results = paperRepository.searchPapersExtended(
+                    effectiveSearch, null, null, null, null, null, null, null, PageRequest.of(0, limit)
+            );
+        }
 
         if (results.isEmpty() && topic != null && !topic.isBlank()) {
             results = paperRepository.searchPapersExtended(topic.trim(), null, null, null, null, null, null, null, PageRequest.of(0, limit));
@@ -492,6 +505,52 @@ public class AiResearchService {
             return matcher.group(1).trim();
         }
         return "Not available";
+    }
+
+    public SseEmitter streamResearchQuestion(AiQuestionRequest request, String userId) {
+        SseEmitter emitter = new SseEmitter(60_000L);
+        CompletableFuture.runAsync(() -> {
+            try {
+                AiAnswerResponse fullResponse = answerResearchQuestion(request, userId);
+
+                Map<String, Object> metadata = new LinkedHashMap<>();
+                metadata.put("citedPapers", fullResponse.getCitedPapers());
+                metadata.put("evidenceList", fullResponse.getEvidenceList());
+                metadata.put("structuredClaims", fullResponse.getStructuredClaims());
+                metadata.put("suggestedQuestions", fullResponse.getSuggestedQuestions());
+                metadata.put("synthesisMethod", fullResponse.getSynthesisMethod());
+                metadata.put("warningMessage", fullResponse.getWarningMessage() != null ? fullResponse.getWarningMessage() : "");
+                metadata.put("explanationLevel", fullResponse.getExplanationLevel());
+                emitter.send(SseEmitter.event().name("metadata").data(metadata));
+
+                String answer = fullResponse.getAnswer() != null ? fullResponse.getAnswer() : "";
+                String[] tokens = answer.split("(?<=\\s)");
+                StringBuilder batch = new StringBuilder();
+                int count = 0;
+                for (String token : tokens) {
+                    batch.append(token);
+                    count++;
+                    if (count >= 4) {
+                        emitter.send(SseEmitter.event().name("token").data(Map.of("delta", batch.toString())));
+                        batch.setLength(0);
+                        count = 0;
+                        Thread.sleep(15);
+                    }
+                }
+                if (!batch.isEmpty()) {
+                    emitter.send(SseEmitter.event().name("token").data(Map.of("delta", batch.toString())));
+                }
+
+                emitter.send(SseEmitter.event().name("done").data(fullResponse));
+                emitter.complete();
+            } catch (Exception e) {
+                try {
+                    emitter.send(SseEmitter.event().name("error").data(Map.of("message", e.getMessage() != null ? e.getMessage() : "Streaming error")));
+                } catch (Exception ignored) {}
+                emitter.completeWithError(e);
+            }
+        });
+        return emitter;
     }
 
     private String truncateSnippet(String text, int maxLength) {

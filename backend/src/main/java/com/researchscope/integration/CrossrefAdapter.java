@@ -87,6 +87,10 @@ public class CrossrefAdapter {
             if (containerTitles != null && !containerTitles.isEmpty()) {
                 paper.setVenue(containerTitles.get(0));
             }
+            Object issnObj = item.get("ISSN");
+            if (issnObj instanceof List<?> issns && !issns.isEmpty()) {
+                paper.setIssn(String.valueOf(issns.get(0)));
+            }
             paper.setPublisher((String) item.get("publisher"));
             paper.setPaperType((String) item.get("type"));
 

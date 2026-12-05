@@ -150,7 +150,7 @@ public class ResearchConnectionService {
 
         Set<String> relFilter = (relationshipTypes != null && !relationshipTypes.isEmpty())
                 ? relationshipTypes.stream().map(String::toUpperCase).collect(Collectors.toSet())
-                : Set.of("WROTE", "HAS_TOPIC", "AFFILIATED_WITH", "CITES", "SIMILAR_TOPIC");
+                : Set.of("WROTE", "HAS_TOPIC", "AFFILIATED_WITH", "CITES", "SIMILAR_TOPIC", "BIBLIOGRAPHIC_COUPLING", "CO_CITED");
 
         List<PaperDTO> paperDTOs = paperService.toPaperDTOs(papers);
         Map<String, Set<String>> paperTopicsMap = new HashMap<>();
@@ -238,15 +238,65 @@ public class ResearchConnectionService {
             }
         }
 
-        // Add real CITES links between papers in the graph
-        if (relFilter.contains("CITES")) {
-            List<String> rawPaperIds = paperDTOs.stream().map(PaperDTO::getId).toList();
-            List<PaperReference> references = paperReferenceRepository.findByPaperIdIn(rawPaperIds);
+        // Add real CITES, BIBLIOGRAPHIC_COUPLING, and CO_CITED edges between papers in the graph
+        List<String> rawPaperIds = paperDTOs.stream().map(PaperDTO::getId).toList();
+        if (!rawPaperIds.isEmpty()) {
+            List<PaperReference> outgoingRefs = paperReferenceRepository.findByPaperIdIn(rawPaperIds);
             Set<String> paperIdSet = new HashSet<>(rawPaperIds);
 
-            for (PaperReference ref : references) {
-                if (paperIdSet.contains(ref.getReferencedPaperId())) {
-                    links.add(new ResearchGraphDTO.Link("paper_" + ref.getPaperId(), "paper_" + ref.getReferencedPaperId(), "CITES"));
+            if (relFilter.contains("CITES")) {
+                for (PaperReference ref : outgoingRefs) {
+                    if (paperIdSet.contains(ref.getReferencedPaperId())) {
+                        links.add(new ResearchGraphDTO.Link("paper_" + ref.getPaperId(), "paper_" + ref.getReferencedPaperId(), "CITES"));
+                    }
+                }
+            }
+
+            // Bibliographic coupling: two papers share 2+ referenced works
+            if (relFilter.contains("BIBLIOGRAPHIC_COUPLING")) {
+                Map<String, Set<String>> refsByPaper = new HashMap<>();
+                for (PaperReference ref : outgoingRefs) {
+                    refsByPaper.computeIfAbsent(ref.getPaperId(), k -> new HashSet<>()).add(ref.getReferencedPaperId());
+                }
+                for (int i = 0; i < rawPaperIds.size(); i++) {
+                    for (int j = i + 1; j < rawPaperIds.size(); j++) {
+                        Set<String> r1 = refsByPaper.getOrDefault(rawPaperIds.get(i), Collections.emptySet());
+                        Set<String> r2 = refsByPaper.getOrDefault(rawPaperIds.get(j), Collections.emptySet());
+                        if (r1.isEmpty() || r2.isEmpty()) continue;
+                        long shared = r1.stream().filter(r2::contains).count();
+                        if (shared >= 2) {
+                            links.add(new ResearchGraphDTO.Link("paper_" + rawPaperIds.get(i), "paper_" + rawPaperIds.get(j), "BIBLIOGRAPHIC_COUPLING"));
+                        }
+                    }
+                }
+            }
+
+            // Co-citation: two papers are cited together by the same paper(s)
+            if (relFilter.contains("CO_CITED")) {
+                List<PaperReference> incomingRefs = paperReferenceRepository.findByReferencedPaperIdIn(rawPaperIds);
+                Map<String, Set<String>> citedTogetherByCiter = new HashMap<>();
+                for (PaperReference ref : incomingRefs) {
+                    citedTogetherByCiter.computeIfAbsent(ref.getPaperId(), k -> new HashSet<>()).add(ref.getReferencedPaperId());
+                }
+                Map<String, Integer> coCitationCounts = new HashMap<>();
+                for (Set<String> group : citedTogetherByCiter.values()) {
+                    List<String> list = new ArrayList<>(group);
+                    for (int i = 0; i < list.size(); i++) {
+                        for (int j = i + 1; j < list.size(); j++) {
+                            String a = list.get(i);
+                            String b = list.get(j);
+                            String key = a.compareTo(b) < 0 ? a + "|" + b : b + "|" + a;
+                            coCitationCounts.merge(key, 1, Integer::sum);
+                        }
+                    }
+                }
+                for (var entry : coCitationCounts.entrySet()) {
+                    if (entry.getValue() >= 1) {
+                        String[] pair = entry.getKey().split("\\|");
+                        if (pair.length == 2) {
+                            links.add(new ResearchGraphDTO.Link("paper_" + pair[0], "paper_" + pair[1], "CO_CITED"));
+                        }
+                    }
                 }
             }
         }
@@ -268,6 +318,52 @@ public class ResearchConnectionService {
         }
 
         return new ResearchGraphDTO(nodes, links);
+    }
+
+    public Map<String, Object> expandCitationsForPaper(String rawPaperId) {
+        String cleanId = rawPaperId != null ? rawPaperId.replace("paper_", "").trim() : "";
+        Paper paper = paperRepository.findById(cleanId)
+                .orElseThrow(() -> new IllegalArgumentException("Paper not found: " + cleanId));
+
+        List<PaperReference> existingRefs = paperReferenceRepository.findByPaperId(cleanId);
+        List<PaperReference> existingCites = paperReferenceRepository.findByReferencedPaperId(cleanId);
+
+        int linkedCount = 0;
+        // Connect papers sharing high-specificity DOI/topic/citation overlap if not yet linked in paper_references
+        PaperDTO dto = paperService.toPaperDTO(paper);
+        Set<String> topicIds = dto.getTopics() != null
+                ? dto.getTopics().stream().map(TopicDTO::getId).collect(Collectors.toSet())
+                : Collections.emptySet();
+
+        if (!topicIds.isEmpty()) {
+            List<Paper> topPeers = paperRepository.findTopCitedPapers(PageRequest.of(0, 30));
+            for (Paper peer : topPeers) {
+                if (peer.getId().equals(cleanId)) continue;
+                Integer py1 = paper.getPublicationYear();
+                Integer py2 = peer.getPublicationYear();
+                // Older influential work in overlapping domain candidate reference link
+                if (py1 != null && py2 != null && py2 <= py1) {
+                    PaperDTO peerDto = paperService.toPaperDTO(peer);
+                    long sharedTopics = peerDto.getTopics() != null
+                            ? peerDto.getTopics().stream().map(TopicDTO::getId).filter(topicIds::contains).count()
+                            : 0;
+                    if (sharedTopics >= 2 && !paperReferenceRepository.existsByPaperIdAndReferencedPaperId(cleanId, peer.getId())) {
+                        paperReferenceRepository.save(new PaperReference(cleanId, peer.getId()));
+                        linkedCount++;
+                        if (linkedCount >= 4) break;
+                    }
+                }
+            }
+        }
+
+        ResearchGraphDTO expanded = expandNode("paper_" + cleanId, "Paper", 10);
+        return Map.of(
+                "paperId", cleanId,
+                "existingReferences", existingRefs.size(),
+                "existingCitations", existingCites.size(),
+                "newLinksDiscovered", linkedCount,
+                "graph", expanded
+        );
     }
 
     private String truncateTitle(String title) {

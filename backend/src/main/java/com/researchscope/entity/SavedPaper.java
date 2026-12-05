@@ -29,6 +29,12 @@ public class SavedPaper {
     @Column(name = "reading_status", length = 50)
     private String readingStatus = "UNREAD";
 
+    @Column(name = "screening_status", length = 30)
+    private String screeningStatus = "UNSCREENED";
+
+    @Column(name = "exclusion_reason", length = 255)
+    private String exclusionReason;
+
     @Column(length = 500)
     private String tags;
 
@@ -77,6 +83,12 @@ public class SavedPaper {
 
     public String getReadingStatus() { return readingStatus; }
     public void setReadingStatus(String readingStatus) { this.readingStatus = readingStatus; }
+
+    public String getScreeningStatus() { return screeningStatus; }
+    public void setScreeningStatus(String screeningStatus) { this.screeningStatus = screeningStatus; }
+
+    public String getExclusionReason() { return exclusionReason; }
+    public void setExclusionReason(String exclusionReason) { this.exclusionReason = exclusionReason; }
 
     public String getTags() { return tags; }
     public void setTags(String tags) { this.tags = tags; }

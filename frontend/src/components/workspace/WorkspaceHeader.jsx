@@ -1,6 +1,7 @@
 import React from 'react';
 import { 
   IconDownload, 
+  IconPlus,
   IconBookOpen, 
   IconFolder, 
   IconSearch, 
@@ -17,8 +18,12 @@ export default function WorkspaceHeader({
   activeTab,
   onSelectTab,
   onOpenAuthModal,
+  onOpenImportModal,
   bibtexUrl,
-  csvUrl
+  risUrl,
+  csvUrl,
+  markdownUrl,
+  latexUrl
 }) {
   const unreadCount = papers.filter(p => p.readingStatus === 'UNREAD').length;
 
@@ -103,28 +108,76 @@ export default function WorkspaceHeader({
           </div>
         </div>
 
-        {/* Export buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        {/* Import & Export buttons */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {onOpenImportModal && (
+            <button
+              type="button"
+              onClick={onOpenImportModal}
+              className="btn btn-primary btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              title="Import .bib or .ris reference files"
+            >
+              <IconPlus size={13} />
+              <span>Import .bib/.ris</span>
+            </button>
+          )}
           <a
             href={bibtexUrl}
             className="btn btn-secondary btn-sm"
             download="researchscope_library.bib"
             title="Export full workspace bibliography as BibTeX"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
           >
             <IconDownload size={13} />
-            <span>Export BibTeX</span>
+            <span>BibTeX</span>
           </a>
+          {risUrl && (
+            <a
+              href={risUrl}
+              className="btn btn-secondary btn-sm"
+              download="researchscope_library.ris"
+              title="Export bibliography in RIS format (Zotero / EndNote / Mendeley)"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            >
+              <IconDownload size={13} />
+              <span>RIS</span>
+            </a>
+          )}
           <a
             href={csvUrl}
             className="btn btn-secondary btn-sm"
             download="researchscope_library.csv"
             title="Export papers and literature review notes as CSV"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
           >
             <IconDownload size={13} />
-            <span>Export CSV</span>
+            <span>CSV</span>
           </a>
+          {markdownUrl && (
+            <a
+              href={markdownUrl}
+              className="btn btn-secondary btn-sm"
+              download="researchscope_library.md"
+              title="Export bibliography table as Markdown"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            >
+              <IconDownload size={13} />
+              <span>MD</span>
+            </a>
+          )}
+          {latexUrl && (
+            <a
+              href={latexUrl}
+              className="btn btn-secondary btn-sm"
+              download="researchscope_review.tex"
+              title="Export bibliography & summary as compile-ready LaTeX"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            >
+              <IconDownload size={13} />
+              <span>LaTeX</span>
+            </a>
+          )}
         </div>
       </div>
 

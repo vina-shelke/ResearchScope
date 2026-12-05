@@ -15,5 +15,7 @@ public interface PaperReferenceRepository extends JpaRepository<PaperReference, 
 
     List<PaperReference> findByReferencedPaperId(String referencedPaperId);
 
+    List<PaperReference> findByReferencedPaperIdIn(List<String> referencedPaperIds);
+
     boolean existsByPaperIdAndReferencedPaperId(String paperId, String referencedPaperId);
 }

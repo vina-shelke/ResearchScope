@@ -12,14 +12,12 @@ import CitationModal, { generateCOinS } from './CitationModal';
 import PdfReaderModal from './PdfReaderModal';
 
 export default function PaperDetailModal({ paper, onClose, onSelectPaper, onAddToCompare, comparisonIds = [], onAskAi }) {
-  if (!paper) return null;
-
-  const [isSaved, setIsSaved] = useState(Boolean(paper.isSaved));
-  const [collectionName, setCollectionName] = useState(paper.savedCollection || 'Favorites');
-  const [notes, setNotes] = useState(paper.savedNotes || '');
+  const [isSaved, setIsSaved] = useState(Boolean(paper?.isSaved));
+  const [collectionName, setCollectionName] = useState(paper?.savedCollection || 'Favorites');
+  const [notes, setNotes] = useState(paper?.savedNotes || '');
   const [showSaveForm, setShowSaveForm] = useState(false);
   const [savingStatus, setSavingStatus] = useState('');
-  const [references, setReferences] = useState(paper.references || []);
+  const [references, setReferences] = useState(paper?.references || []);
   const [loadingRefs, setLoadingRefs] = useState(false);
   const [recommendations, setRecommendations] = useState([]);
   const [loadingRecs, setLoadingRecs] = useState(false);
@@ -27,6 +25,7 @@ export default function PaperDetailModal({ paper, onClose, onSelectPaper, onAddT
   const [showPdfModal, setShowPdfModal] = useState(false);
 
   useEffect(() => {
+    if (!paper) return;
     setIsSaved(Boolean(paper.isSaved));
     setCollectionName(paper.savedCollection || 'Favorites');
     setNotes(paper.savedNotes || '');
@@ -52,7 +51,9 @@ export default function PaperDetailModal({ paper, onClose, onSelectPaper, onAddT
         .catch(err => console.error('Error fetching paper recommendations:', err))
         .finally(() => setLoadingRecs(false));
     }
-  }, [paper.id]);
+  }, [paper]);
+
+  if (!paper) return null;
 
   const handleToggleSave = async () => {
     if (isSaved) {

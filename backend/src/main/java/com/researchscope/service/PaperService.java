@@ -57,6 +57,17 @@ public class PaperService {
         this.savedPaperRepository = savedPaperRepository;
     }
 
+    public static String normalizeVenueName(String venue) {
+        if (venue == null || venue.isBlank()) return null;
+        String v = venue.trim()
+                .replaceAll("&amp;", "&")
+                .replaceAll("\\s+", " ")
+                .replaceFirst("(?i)^proceedings of the ", "Proc. ")
+                .replaceFirst("(?i)^international conference on ", "Intl. Conf. on ")
+                .replaceFirst("(?i)^journal of ", "J. ");
+        return v.length() > 255 ? v.substring(0, 255) : v;
+    }
+
     public static String normalizeDoi(String doi) {
         if (doi == null || doi.isBlank()) return null;
         String clean = doi.trim();
@@ -113,17 +124,42 @@ public class PaperService {
         String normalizedDoi = normalizeDoi(trimmedQuery);
         String effectiveQuery = (normalizedDoi != null && !normalizedDoi.isBlank()) ? normalizedDoi : trimmedQuery;
 
-        Page<Paper> paperPage = paperRepository.searchPapersExtended(
-                effectiveQuery,
-                year,
-                (source != null && !source.isBlank()) ? source.trim() : null,
-                minCitations,
-                isOpenAccess,
-                (paperType != null && !paperType.isBlank()) ? paperType.trim() : null,
-                (author != null && !author.isBlank()) ? author.trim() : null,
-                (institution != null && !institution.isBlank()) ? institution.trim() : null,
-                pageable
-        );
+        Page<Paper> paperPage = null;
+        boolean canUseFullText = effectiveQuery != null
+                && !effectiveQuery.startsWith("10.")
+                && year == null
+                && (source == null || source.isBlank())
+                && minCitations == null
+                && isOpenAccess == null
+                && (paperType == null || paperType.isBlank())
+                && (author == null || author.isBlank())
+                && (institution == null || institution.isBlank())
+                && (sortBy == null || sortBy.isBlank() || "relevance".equalsIgnoreCase(sortBy));
+
+        if (canUseFullText) {
+            try {
+                Page<Paper> ftPage = paperRepository.fullTextSearch(effectiveQuery, PageRequest.of(page, size));
+                if (ftPage != null && !ftPage.isEmpty()) {
+                    paperPage = ftPage;
+                }
+            } catch (Exception ignored) {
+                // Fallback to JPQL search (e.g., H2 test DB or missing FULLTEXT index)
+            }
+        }
+
+        if (paperPage == null) {
+            paperPage = paperRepository.searchPapersExtended(
+                    effectiveQuery,
+                    year,
+                    (source != null && !source.isBlank()) ? source.trim() : null,
+                    minCitations,
+                    isOpenAccess,
+                    (paperType != null && !paperType.isBlank()) ? paperType.trim() : null,
+                    (author != null && !author.isBlank()) ? author.trim() : null,
+                    (institution != null && !institution.isBlank()) ? institution.trim() : null,
+                    pageable
+            );
+        }
 
         List<PaperDTO> dtos = toPaperDTOs(paperPage.getContent());
 
@@ -276,6 +312,8 @@ public class PaperService {
         dto.setPublicationYear(paper.getPublicationYear());
         dto.setPublicationDate(paper.getPublicationDate());
         dto.setVenue(paper.getVenue());
+        dto.setIssn(paper.getIssn());
+        dto.setNormalizedVenue(paper.getNormalizedVenue() != null ? paper.getNormalizedVenue() : normalizeVenueName(paper.getVenue()));
         dto.setCitationCount(paper.getCitationCount());
         dto.setSource(paper.getSource());
         dto.setSourceId(paper.getSourceId());
@@ -377,6 +415,77 @@ public class PaperService {
             sb.append(escapeCsv(p.getSource())).append("\n");
         }
         return sb.toString();
+    }
+
+    public String generateMarkdownTable(List<PaperDTO> papers, String heading) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("# ").append(heading != null && !heading.isBlank() ? heading : "ResearchScope Bibliography").append("\n\n");
+        sb.append("| # | Title | Authors | Year | Venue | Citations | Access | DOI |\n");
+        sb.append("|---|---|---|---|---|---:|---|---|\n");
+        for (int i = 0; i < papers.size(); i++) {
+            PaperDTO p = papers.get(i);
+            String authors = (p.getAuthors() != null && !p.getAuthors().isEmpty())
+                    ? p.getAuthors().stream().map(AuthorDTO::getName).limit(3).collect(Collectors.joining(", ")) + (p.getAuthors().size() > 3 ? " et al." : "")
+                    : "n/a";
+            sb.append("| ").append(i + 1).append(" | ")
+              .append(p.getTitle() != null ? p.getTitle().replace("|", "\\|") : "").append(" | ")
+              .append(authors.replace("|", "\\|")).append(" | ")
+              .append(p.getPublicationYear() != null ? p.getPublicationYear() : "n.d.").append(" | ")
+              .append(p.getVenue() != null ? p.getVenue().replace("|", "\\|") : "n/a").append(" | ")
+              .append(p.getCitationCount() != null ? p.getCitationCount() : 0).append(" | ")
+              .append(Boolean.TRUE.equals(p.getIsOpenAccess()) ? "OA" : "Sub").append(" | ")
+              .append(p.getDoi() != null ? p.getDoi() : "—").append(" |\n");
+        }
+        return sb.toString();
+    }
+
+    public String generateLatexDocument(List<PaperDTO> papers, String title) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("\\documentclass[11pt]{article}\n");
+        sb.append("\\usepackage[utf8]{inputenc}\n");
+        sb.append("\\usepackage{booktabs}\n");
+        sb.append("\\usepackage{hyperref}\n");
+        sb.append("\\title{").append(escapeLatex(title != null && !title.isBlank() ? title : "ResearchScope Literature Export")).append("}\n");
+        sb.append("\\begin{document}\n\\maketitle\n\n");
+        sb.append("\\section{Summary of Included Publications}\n");
+        sb.append("This corpus contains ").append(papers.size()).append(" curated publications.\n\n");
+        sb.append("\\begin{itemize}\n");
+        for (PaperDTO p : papers) {
+            String authors = (p.getAuthors() != null && !p.getAuthors().isEmpty())
+                    ? p.getAuthors().get(0).getName() + (p.getAuthors().size() > 1 ? " et al." : "")
+                    : "Researchers";
+            sb.append("  \\item \\textbf{").append(escapeLatex(p.getTitle())).append("} — ")
+              .append(escapeLatex(authors)).append(" (")
+              .append(p.getPublicationYear() != null ? p.getPublicationYear() : "n.d.").append(")");
+            if (p.getVenue() != null && !p.getVenue().isBlank()) {
+                sb.append(", \\textit{").append(escapeLatex(p.getVenue())).append("}");
+            }
+            if (p.getDoi() != null && !p.getDoi().isBlank()) {
+                sb.append(" (DOI: \\texttt{").append(escapeLatex(p.getDoi())).append("})");
+            }
+            sb.append(".\n");
+        }
+        sb.append("\\end{itemize}\n\n");
+        sb.append("\\section{BibTeX Entries}\n\\begin{verbatim}\n");
+        for (PaperDTO p : papers) {
+            sb.append(generateBibTeX(p)).append("\n\n");
+        }
+        sb.append("\\end{verbatim}\n\\end{document}\n");
+        return sb.toString();
+    }
+
+    private String escapeLatex(String text) {
+        if (text == null) return "";
+        return text.replace("\\", "\\textbackslash{}")
+                .replace("&", "\\&")
+                .replace("%", "\\%")
+                .replace("$", "\\$")
+                .replace("#", "\\#")
+                .replace("_", "\\_")
+                .replace("{", "\\{")
+                .replace("}", "\\}")
+                .replace("\n", " ")
+                .trim();
     }
 
     private String escapeBibTeX(String text) {

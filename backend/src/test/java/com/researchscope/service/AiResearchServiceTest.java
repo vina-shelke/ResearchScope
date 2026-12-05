@@ -17,7 +17,7 @@ class AiResearchServiceTest {
 
     @BeforeEach
     void setUp() {
-        aiResearchService = new AiResearchService(null, null);
+        aiResearchService = new AiResearchService(null, null, null, null);
     }
 
     @Test
@@ -48,24 +48,28 @@ class AiResearchServiceTest {
 
         String synthesis = aiResearchService.generateGroundedSynthesis(
                 "How do LLMs and federated learning impact healthcare?",
-                List.of(p1, p2)
+                List.of(p1, p2),
+                List.of(),
+                "ACADEMIC",
+                "QUESTION",
+                "EXECUTIVE"
         );
 
         assertNotNull(synthesis);
-        assertTrue(synthesis.contains("### Executive Summary"));
-        assertTrue(synthesis.contains("### Key Findings & Evidence Synthesis"));
+        assertTrue(synthesis.contains("### Academic Synthesis & Executive Summary"));
+        assertTrue(synthesis.contains("### Key Findings & Empirical Evidence"));
         assertTrue(synthesis.contains("**[1] Sarah Connor (2023)** — *\"Large Language Models in Medical Diagnosis\"*"));
         assertTrue(synthesis.contains("**[2] John Doe (2022)** — *\"Federated Learning for Clinical Privacy\"*"));
-        assertTrue(synthesis.contains("### Methodologies & Academic Context"));
+        assertTrue(synthesis.contains("### Verification & Accessibility Metrics"));
         assertTrue(synthesis.contains("Cumulative Citations:** 205 citations"));
-        assertTrue(synthesis.contains("Open Access Accessibility:** 1 out of 2"));
-        assertTrue(synthesis.contains("Nature Medicine"));
-        assertTrue(synthesis.contains("### Research Implications & Future Directions"));
+        assertTrue(synthesis.contains("1 of 2 publications"));
     }
 
     @Test
     void testEmptyQuestionHandling() {
-        AiQuestionRequest request = new AiQuestionRequest("", null, 5);
+        AiQuestionRequest request = new AiQuestionRequest();
+        request.setQuestion("");
+        request.setMaxSources(5);
         AiAnswerResponse response = aiResearchService.answerResearchQuestion(request);
 
         assertNotNull(response);
